@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Табель AI — гибкий декодер</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    margin: 0;
+    padding: 20px;
+    min-height: 100vh;
+  }
+  .container { max-width: 1300px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 26px; }
+  .subtitle { color: #94a3b8; margin-bottom: 20px; font-size: 14px; }
+  
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid #334155; }
+  .tab {
+    padding: 10px 20px;
+    background: transparent;
+    color: #94a3b8;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    transition: all 0.15s;
+  }
+  .tab:hover { color: #e2e8f0; }
+  .tab.active { color: #60a5fa; border-bottom-color: #3b82f6; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+  
+  /* Cards */
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  
+  /* Buttons */
+  button {
+    background: #3b82f6;
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: #2563eb; }
+  button.secondary { background: #475569; }
+  button.secondary:hover { background: #334155; }
+  button.danger { background: #dc2626; }
+  button.danger:hover { background: #b91c1c; }
+  button.success { background: #16a34a; }
+  button.success:hover { background: #15803d; }
+  button.ghost { background: transparent; border: 1px solid #475569; color: #e2e8f0; }
+  button.ghost:hover { background: #334155; }
+  button.small { padding: 4px 10px; font-size: 12px; }
+  
+  /* Inputs */
+  input[type="text"], input[type="number"], textarea, select {
+    background: #0f172a;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    width: 100%;
+  }
+  textarea { font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 12px; min-height: 120px; resize: vertical; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: #3b82f6; }
+  label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+  
+  /* Prompts */
+  .prompt-item {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .prompt-item .prompt-text {
+    flex: 1;
+    font-size: 13px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 80px;
+    overflow: hidden;
+    position: relative;
+  }
+  .prompt-item .prompt-name {
+    font-weight: 600;
+    color: #60a5fa;
+    margin-bottom: 4px;
+  }
+  .prompt-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  
+  /* Decoder */
+  .field-row {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 10px;
+    margin-bottom: 8px;
+    display: grid;
+    grid-template-columns: 180px 1fr 180px;
+    gap: 10px;
+    align-items: center;
+  }
+  .field-key {
+    font-family: "SF Mono", Monaco, Consolas, monospace;
+    font-size: 12px;
+    color: #94a3b8;
+    word-break: break-all;
+  }
+  .field-value input {
+    background: transparent;
+    border: 1px solid transparent;
+    padding: 4px 6px;
+  }
+  .field-value input:hover { border-color: #334155; }
+  .field-value input:focus { border-color: #3b82f6; background: #0f172a; }
+  
+  /* Table */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left;
+    padding: 8px 10px;
+    background: #0f172a;
+    color: #94a3b8;
+    font-weight: 500;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid #334155;
+    position: sticky;
+    top: 0;
+  }
+  td { padding: 8px 10px; border-bottom: 1px solid #1e293b; }
+  tr:hover td { background: #1e293b; }
+  
+  .totals {
+    margin-top: 12px;
+    padding: 12px;
+    background: #0f172a;
+    border-radius: 8px;
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    font-size: 14px;
+  }
+  .totals div strong { color: #60a5fa; }
+  
+  .hint {
+    background: #1e3a5f;
+    border: 1px solid #2563eb;
+    color: #bfdbfe;
+    padding: 10px 14px;
+    border-radius: 8px;
+    margin-bottom: 14px;
+    font-size: 13px;
+  }
+  .error { background: #7f1d1d; border: 1px solid #991b1b; color: #fecaca; padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
+  .success-msg { background: #14532d; border: 1px solid #16a34a; color: #bbf7d0; padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
+  
+  .row-actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  .presets-list { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .preset-chip {
+    background: #334155;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .preset-chip:hover { background: #475569; }
+  .preset-chip .x { color: #94a3b8; font-size: 10px; }
+  
+  .file-drop {
+    border: 2px dashed #334155;
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+    color: #94a3b8;
+    cursor: pointer;
+    margin-bottom: 12px;
+    transition: all 0.15s;
+  }
+  .file-drop:hover, .file-drop.dragover { border-color: #3b82f6; color: #60a5fa; background: #0f172a; }
+  
+  .flex-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .flex-row > * { flex-shrink: 0; }
+  
+  .empty { text-align: center; padding: 40px; color: #64748b; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📋 Табель AI</h1>
+  <p class="subtitle">Гибкий декодер JSON любого формата → Excel</p>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('prompts')">📝 Промпты</button>
+    <button class="tab" onclick="switchTab('decoder')">🔍 Расшифровка</button>
+    <button class="tab" onclick="switchTab('orders')">📊 Заказы <span id="ordersCount"></span></button>
+  </div>
+
+  <!-- ============ TAB: PROMPTS ============ -->
+  <div id="tab-prompts" class="tab-content active">
+    <div class="card">
+      <h2 style="margin:0 0 12px; font-size:18px;">Новый шаблон промпта</h2>
+      <div style="display:grid; gap:10px;">
+        <div>
+          <label>Название</label>
+          <input type="text" id="newPromptName" placeholder="Например: Бланки ДЮ (полотно)">
+        </div>
+        <div>
+          <label>Текст промпта</label>
+          <textarea id="newPromptText" placeholder="Вставь сюда текст промпта..."></textarea>
+        </div>
+        <div class="flex-row">
+          <button onclick="addPrompt()">➕ Добавить шаблон</button>
+          <button class="ghost" id="cancelEditBtn" style="display:none;" onclick="cancelEdit()">Отменить редактирование</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 12px; font-size:18px;">Мои шаблоны</h2>
+      <div id="promptsList"></div>
+    </div>
+  </div>
+
+  <!-- ============ TAB: DECODER ============ -->
+  <div id="tab-decoder" class="tab-content">
+    <div class="card">
+      <h2 style="margin:0 0 12px; font-size:18px;">1. Загрузи JSON</h2>
+      <div class="file-drop" id="fileDrop" onclick="document.getElementById('fileInput').click()">
+        📁 Перетащи .json файл сюда или кликни для выбора
+        <input type="file" id="fileInput" accept=".json" style="display:none;" onchange="loadFile(event)">
+      </div>
+      <label>Или вставь JSON текстом</label>
+      <textarea id="jsonInput" placeholder='{"order":"ДЮ-124,002","position":"полотно","width":780,"height":1990,"qty":2}'></textarea>
+      <div class="row-actions">
+        <button onclick="parseJson()">🔍 Разобрать JSON</button>
+        <button class="secondary" onclick="document.getElementById('jsonInput').value=''">Очистить</button>
+      </div>
+      <div id="parseStatus"></div>
+    </div>
+
+    <div class="card" id="mappingCard" style="display:none;">
+      <h2 style="margin:0 0 8px; font-size:18px;">2. Назначь роли полям</h2>
+      <p style="color:#94a3b8; font-size:13px; margin:0 0 12px;">Выбери, что означает каждое поле. Поля, которые не нужны для заказа — оставь как «не использовать».</p>
+      
+      <div id="presetsList" class="presets-list"></div>
+      
+      <div id="fieldsList"></div>
+      
+      <div class="row-actions">
+        <button class="success" onclick="createOrder()">✅ Создать заказ</button>
+        <button class="secondary" onclick="savePreset()">💾 Сохранить маппинг как пресет</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ TAB: ORDERS ============ -->
+  <div id="tab-orders" class="tab-content">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
+        <h2 style="margin:0; font-size:18px;">📊 Заказы</h2>
+        <div class="flex-row">
+          <label style="margin:0;">Тариф ₽/м²:</label>
+          <input type="number" id="globalTariff" value="150" style="width:80px;" onchange="recalcAll()">
+          <button class="success" onclick="downloadExcel()">📥 Скачать Excel</button>
+          <button class="danger" onclick="clearOrders()">🗑 Очистить</button>
+        </div>
+      </div>
+      <div id="ordersTable"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== STATE ====================
+const STORAGE = {
+  prompts: 'tabel_prompts',
+  orders: 'tabel_orders',
+  presets: 'tabel_presets'
+};
+
+const FIELD_ROLES = [
+  { value: '', label: '— не использовать —' },
+  { value: 'order_number', label: '📌 Номер заказа' },
+  { value: 'position', label: '🚪 Позиция (изделие)' },
+  { value: 'width', label: '📏 Ширина (мм)' },
+  { value: 'height', label: '📏 Высота (мм)' },
+  { value: 'thickness', label: '📐 Толщина (мм)' },
+  { value: 'length', label: '📏 Длина / погонные (мм)' },
+  { value: 'qty', label: '🔢 Количество' },
+  { value: 'area', label: '📐 Площадь (м²) — готовая' },
+  { value: 'linear', label: '📐 Погонные метры — готовы' },
+  { value: 'earning', label: '💰 Заработок (₽) — готовый' },
+  { value: 'date', label: '📅 Дата' },
+  { value: 'notes', label: '📝 Примечания' },
+];
+
+let prompts = JSON.parse(localStorage.getItem(STORAGE.prompts) || '[]');
+let orders = JSON.parse(localStorage.getItem(STORAGE.orders) || '[]');
+let presets = JSON.parse(localStorage.getItem(STORAGE.presets) || '[]');
+let currentFields = []; // массив {key, value, role}
+let editingPromptIdx = -1;
+
+// ==================== TABS ====================
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+  if (name === 'orders') renderOrders();
+}
+
+// ==================== PROMPTS ====================
+function renderPrompts() {
+  const list = document.getElementById('promptsList');
+  if (prompts.length === 0) {
+    list.innerHTML = '<div class="empty">Пока нет шаблонов. Создай первый ↑</div>';
+    return;
+  }
+  list.innerHTML = prompts.map((p, i) => `
+    <div class="prompt-item">
+      <div class="prompt-text">
+        <div class="prompt-name">${escapeHtml(p.name)}</div>
+        <div>${escapeHtml(p.text)}</div>
+      </div>
+      <div class="prompt-actions">
+        <button class="small success" onclick="copyPrompt(${i})">📋 Копировать</button>
+        <button class="small secondary" onclick="editPrompt(${i})">✏️</button>
+        <button class="small danger" onclick="deletePrompt(${i})">✕</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function addPrompt() {
+  const name = document.getElementById('newPromptName').value.trim();
+  const text = document.getElementById('newPromptText').value.trim();
+  if (!name || !text) { alert('Заполни название и текст'); return; }
+  
+  if (editingPromptIdx >= 0) {
+    prompts[editingPromptIdx] = { name, text };
+    editingPromptIdx = -1;
+    document.getElementById('cancelEditBtn').style.display = 'none';
+  } else {
+    prompts.push({ name, text });
+  }
+  localStorage.setItem(STORAGE.prompts, JSON.stringify(prompts));
+  document.getElementById('newPromptName').value = '';
+  document.getElementById('newPromptText').value = '';
+  renderPrompts();
+}
+
+function editPrompt(i) {
+  document.getElementById('newPromptName').value = prompts[i].name;
+  document.getElementById('newPromptText').value = prompts[i].text;
+  editingPromptIdx = i;
+  document.getElementById('cancelEditBtn').style.display = 'inline-block';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function cancelEdit() {
+  editingPromptIdx = -1;
+  document.getElementById('newPromptName').value = '';
+  document.getElementById('newPromptText').value = '';
+  document.getElementById('cancelEditBtn').style.display = 'none';
+}
+
+function deletePrompt(i) {
+  if (!confirm('Удалить шаблон?')) return;
+  prompts.splice(i, 1);
+  localStorage.setItem(STORAGE.prompts, JSON.stringify(prompts));
+  renderPrompts();
+}
+
+function copyPrompt(i) {
+  navigator.clipboard.writeText(prompts[i].text).then(() => {
+    const btn = event.target;
+    const orig = btn.textContent;
+    btn.textContent = '✓ Скопировано';
+    setTimeout(() => btn.textContent = orig, 1500);
+  });
+}
+
+// ==================== DECODER ====================
+function loadFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    document.getElementById('jsonInput').value = ev.target.result;
+  };
+  reader.readAsText(file);
+}
+
+// Drag & drop
+const fileDrop = document.getElementById('fileDrop');
+fileDrop.addEventListener('dragover', (e) => { e.preventDefault(); fileDrop.classList.add('dragover'); });
+fileDrop.addEventListener('dragleave', () => fileDrop.classList.remove('dragover'));
+fileDrop.addEventListener('drop', (e) => {
+  e.preventDefault();
+  fileDrop.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) {
+    const reader = new FileReader();
+    reader.onload = (ev) => document.getElementById('jsonInput').value = ev.target.result;
+    reader.readAsText(file);
+  }
+});
+
+function flattenJson(obj, prefix = '', result = {}) {
+  for (const key in obj) {
+    if (!obj.hasOwnProperty(key)) continue;
+    const val = obj[key];
+    const newKey = prefix ? `${prefix}.${key}` : key;
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      flattenJson(val, newKey, result);
+    } else if (Array.isArray(val)) {
+      // Массивы: если массив примитивов — склеиваем, иначе нумеруем
+      if (val.length > 0 && typeof val[0] !== 'object') {
+        result[newKey] = val.join(', ');
+      } else {
+        val.forEach((item, i) => {
+          if (typeof item === 'object') flattenJson(item, `${newKey}[${i}]`, result);
+          else result[`${newKey}[${i}]`] = item;
+        });
+      }
+    } else {
+      result[newKey] = val;
+    }
+  }
+  return result;
+}
+
+function guessRole(key) {
+  const k = key.toLowerCase();
+  if (/(order|заказ|номер|№|number)/.test(k)) return 'order_number';
+  if (/(position|позиц|издели|тип|name|назв)/.test(k)) return 'position';
+  if (/(width|ширин|w\b)/.test(k)) return 'width';
+  if (/(height|высот|длин|h\b)/.test(k)) return 'height';
+  if (/(thick|толщ)/.test(k)) return 'thickness';
+  if (/(length|длин|погон)/.test(k)) return 'length';
+  if (/(qty|quant|кол|шт|count)/.test(k)) return 'qty';
+  if (/(area|площ|квадр|м2|sq)/.test(k)) return 'area';
+  if (/(linear|погон)/.test(k)) return 'linear';
+  if (/(earning|зараб|profit|прибы|sum|сумм|итог|cost|стоим)/.test(k)) return 'earning';
+  if (/(date|дат)/.test(k)) return 'date';
+  if (/(note|примеч|comment|коммент|remark)/.test(k)) return 'notes';
+  return '';
+}
+
+function parseJson() {
+  const input = document.getElementById('jsonInput').value.trim();
+  const status = document.getElementById('parseStatus');
+  status.innerHTML = '';
+  
+  if (!input) { status.innerHTML = '<div class="error">Вставь JSON или загрузи файл</div>'; return; }
+  
+  let data;
+  try { data = JSON.parse(input); }
+  catch (e) { status.innerHTML = `<div class="error">❌ Невалидный JSON: ${e.message}</div>`; return; }
+  
+  // Если массив — берём первый элемент (или можно расширить)
+  if (Array.isArray(data)) {
+    if (data.length === 0) { status.innerHTML = '<div class="error">Пустой массив</div>'; return; }
+    data = data[0];
+    status.innerHTML = `<div class="success-msg">ℹ️ Это массив. Берём первый элемент (${data.length} всего — для обработки остальных повтори процесс).</div>`;
+  }
+  
+  const flat = flattenJson(data);
+  currentFields = Object.keys(flat).map(key => ({
+    key,
+    value: flat[key] == null ? '' : String(flat[key]),
+    role: guessRole(key)
+  }));
+  
+  renderFields();
+  document.getElementById('mappingCard').style.display = 'block';
+}
+
+function renderFields() {
+  const list = document.getElementById('fieldsList');
+  list.innerHTML = currentFields.map((f, i) => `
+    <div class="field-row">
+      <div class="field-key" title="${escapeHtml(f.key)}">${escapeHtml(f.key)}</div>
+      <div class="field-value">
+        <input type="text" value="${escapeHtml(f.value)}" onchange="currentFields[${i}].value=this.value">
+      </div>
+      <select onchange="currentFields[${i}].role=this.value">
+        ${FIELD_ROLES.map(r => `<option value="${r.value}" ${f.role === r.value ? 'selected' : ''}>${r.label}</option>`).join('')}
+      </select>
+    </div>
+  `).join('');
+  
+  renderPresets();
+}
+
+function renderPresets() {
+  const list = document.getElementById('presetsList');
+  if (presets.length === 0) { list.innerHTML = ''; return; }
+  list.innerHTML = '<span style="color:#94a3b8; font-size:12px; margin-right:6px;">Пресеты:</span>' + 
+    presets.map((p, i) => `
+      <div class="preset-chip" onclick="applyPreset(${i})">
+        ${escapeHtml(p.name)}
+        <span class="x" onclick="event.stopPropagation(); deletePreset(${i})">✕</span>
+      </div>
+    `).join('');
+}
+
+function savePreset() {
+  const name = prompt('Название пресета (например: "Бланки ДЮ — полотно"):');
+  if (!name) return;
+  const mapping = {};
+  currentFields.forEach(f => { if (f.role) mapping[f.key] = f.role; });
+  presets.push({ name, mapping });
+  localStorage.setItem(STORAGE.presets, JSON.stringify(presets));
+  renderPresets();
+}
+
+function applyPreset(i) {
+  const mapping = presets[i].mapping;
+  currentFields.forEach(f => {
+    if (mapping[f.key]) f.role = mapping[f.key];
+  });
+  renderFields();
+}
+
+function deletePreset(i) {
+  if (!confirm('Удалить пресет?')) return;
+  presets.splice(i, 1);
+  localStorage.setItem(STORAGE.presets, JSON.stringify(presets));
+  renderPresets();
+}
+
+function createOrder() {
+  const get = (role) => {
+    const f = currentFields.find(x => x.role === role);
+    return f ? f.value : '';
+  };
+  
+  const orderNum = get('order_number');
+  if (!orderNum) { alert('Назначь хотя бы номер заказа'); return; }
+  
+  const width = parseFloat(get('width')) || 0;
+  const height = parseFloat(get('height')) || 0;
+  const thickness = parseFloat(get('thickness')) || 0;
+  const length = parseFloat(get('length')) || 0;
+  const qty = parseInt(get('qty')) || 1;
+  const areaReady = parseFloat(get('area')) || 0;
+  const linearReady = parseFloat(get('linear')) || 0;
+  const earningReady = parseFloat(get('earning')) || 0;
+  
+  // Расчёт площади / погонажа
+  let area = areaReady;
+  let linear = linearReady;
+  let unit = 'м²';
+  
+  if (width && height) {
+    area = (width * height / 1_000_000) * qty;
+    unit = 'м²';
+  } else if (length) {
+    linear = (length / 1000) * qty;
+    unit = 'м.п.';
+  }
+  
+  const tariff = parseFloat(document.getElementById('globalTariff').value) || 150;
+  const earning = earningReady || (area > 0 ? area * tariff : (linear > 0 ? linear * tariff : 0));
+  
+  const date = get('date') || new Date().toISOString().slice(0, 10);
+  
+  orders.push({
+    date,
+    order_number: orderNum,
+    position: get('position'),
+    width,
+    height,
+    thickness,
+    length,
+    qty,
+    area: Math.round(area * 100) / 100,
+    linear: Math.round(linear * 100) / 100,
+    unit,
+    tariff,
+    earning: Math.round(earning * 100) / 100,
+    notes: get('notes'),
+    raw: Object.fromEntries(currentFields.map(f => [f.key, f.value]))
+  });
+  
+  localStorage.setItem(STORAGE.orders, JSON.stringify(orders));
+  
+  // Очистка и переход
+  document.getElementById('jsonInput').value = '';
+  document.getElementById('mappingCard').style.display = 'none';
+  currentFields = [];
+  
+  alert(`✅ Заказ "${orderNum}" создан!\nПереходим во вкладку "Заказы".`);
+  document.querySelectorAll('.tab')[2].click();
+}
+
+// ==================== ORDERS ====================
+function renderOrders() {
+  const table = document.getElementById('ordersTable');
+  document.getElementById('ordersCount').textContent = orders.length ? `(${orders.length})` : '';
+  
+  if (orders.length === 0) {
+    table.innerHTML = '<div class="empty">Пока нет заказов. Перейди во вкладку "Расшифровка" →</div>';
+    return;
+  }
+  
+  let totalArea = 0, totalLinear = 0, totalEarning = 0;
+  orders.forEach(o => { totalArea += o.area; totalLinear += o.linear; totalEarning += o.earning; });
+  
+  let html = '<table><thead><tr>';
+  html += '<th>Дата</th><th>№ Заказа</th><th>Позиция</th><th>Размер</th><th>Кол-во</th><th>Площадь/Пог.</th><th>Тариф</th><th>Заработок</th><th>Примечания</th><th></th>';
+  html += '</tr></thead><tbody>';
+  
+  orders.forEach((o, i) => {
+    const size = o.width && o.height ? `${o.width}×${o.height}${o.thickness ? `×${o.thickness}` : ''}` : (o.length ? `${o.length} мм` : '—');
+    const measure = o.area > 0 ? `${o.area.toFixed(2)} м²` : (o.linear > 0 ? `${o.linear.toFixed(2)} м.п.` : '—');
+    html += `<tr>
+      <td>${o.date}</td>
+      <td><strong>${escapeHtml(o.order_number)}</strong></td>
+      <td>${escapeHtml(o.position || '—')}</td>
+      <td>${size}</td>
+      <td>${o.qty}</td>
+      <td>${measure}</td>
+      <td>${o.tariff} ₽</td>
+      <td><strong>${o.earning.toFixed(2)} ₽</strong></td>
+      <td>${escapeHtml(o.notes || '—')}</td>
+      <td><button class="danger small" onclick="deleteOrder(${i})">✕</button></td>
+    </tr>`;
+  });
+  
+  html += '</tbody></table>';
+  html += `<div class="totals">
+    <div><strong>Заказов:</strong> ${orders.length}</div>
+    <div><strong>Площадь:</strong> ${totalArea.toFixed(2)} м²</div>
+    <div><strong>Погонные:</strong> ${totalLinear.toFixed(2)} м.п.</div>
+    <div><strong>Заработок:</strong> ${totalEarning.toFixed(2)} ₽</div>
+  </div>`;
+  
+  table.innerHTML = html;
+}
+
+function deleteOrder(i) {
+  if (!confirm('Удалить заказ?')) return;
+  orders.splice(i, 1);
+  localStorage.setItem(STORAGE.orders, JSON.stringify(orders));
+  renderOrders();
+}
+
+function clearOrders() {
+  if (!confirm('Удалить ВСЕ заказы?')) return;
+  orders = [];
+  localStorage.setItem(STORAGE.orders, JSON.stringify(orders));
+  renderOrders();
+}
+
+function recalcAll() {
+  const tariff = parseFloat(document.getElementById('globalTariff').value) || 150;
+  orders.forEach(o => {
+    if (!o.raw || Object.keys(o.raw).length === 0) return;
+    // Пересчитываем только если заработок не был задан вручную
+    // (чтобы не ломать ручные значения — пропускаем)
+  });
+  localStorage.setItem(STORAGE.orders, JSON.stringify(orders));
+  renderOrders();
+}
+
+function downloadExcel() {
+  if (orders.length === 0) { alert('Нет заказов'); return; }
+  
+  const wsData = [['Дата', '№ Заказа', 'Позиция', 'Ширина', 'Высота', 'Толщина', 'Длина', 'Кол-во', 'Площадь м²', 'Погонные м.п.', 'Тариф', 'Заработок', 'Примечания']];
+  orders.forEach(o => {
+    wsData.push([o.date, o.order_number, o.position, o.width, o.height, o.thickness, o.length, o.qty, o.area, o.linear, o.tariff, o.earning, o.notes]);
+  });
+  
+  const totalArea = orders.reduce((s, o) => s + o.area, 0);
+  const totalLinear = orders.reduce((s, o) => s + o.linear, 0);
+  const totalEarning = orders.reduce((s, o) => s + o.earning, 0);
+  wsData.push([]);
+  wsData.push(['', '', '', '', '', '', '', '', totalArea, totalLinear, '', totalEarning, 'ИТОГО']);
+  
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  ws['!cols'] = [
+    {wch:12}, {wch:14}, {wch:14}, {wch:10}, {wch:10}, {wch:10}, {wch:10}, {wch:8}, {wch:12}, {wch:14}, {wch:10}, {wch:12}, {wch:25}
+  ];
+  XLSX.utils.book_append_sheet(wb, ws, 'Табель');
+  
+  const date = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `tabel_${date}.xlsx`);
+}
+
+// ==================== UTILS ====================
+function escapeHtml(s) {
+  if (s == null) return '';
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ==================== INIT ====================
+renderPrompts();
+renderOrders();
+</script>
+</body>
+</html>
