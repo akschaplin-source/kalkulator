@@ -2,731 +2,1315 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<title>Табель AI — гибкий декодер</title>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<title>FANUC 0i Mate-TD — Учебный токарный симулятор</title>
 <style>
-  * { box-sizing: border-box; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: #0f172a;
-    color: #e2e8f0;
-    margin: 0;
-    padding: 20px;
-    min-height: 100vh;
-  }
-  .container { max-width: 1300px; margin: 0 auto; }
-  h1 { margin: 0 0 6px; font-size: 26px; }
-  .subtitle { color: #94a3b8; margin-bottom: 20px; font-size: 14px; }
-  
-  /* Tabs */
-  .tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid #334155; }
-  .tab {
-    padding: 10px 20px;
-    background: transparent;
-    color: #94a3b8;
-    border: none;
-    border-bottom: 2px solid transparent;
-    cursor: pointer;
-    font-size: 14px;
-    font-weight: 500;
-    transition: all 0.15s;
-  }
-  .tab:hover { color: #e2e8f0; }
-  .tab.active { color: #60a5fa; border-bottom-color: #3b82f6; }
-  .tab-content { display: none; }
-  .tab-content.active { display: block; }
-  
-  /* Cards */
-  .card {
-    background: #1e293b;
-    border: 1px solid #334155;
-    border-radius: 12px;
-    padding: 20px;
-    margin-bottom: 16px;
-  }
-  
-  /* Buttons */
-  button {
-    background: #3b82f6;
-    color: white;
-    border: none;
-    padding: 8px 16px;
-    border-radius: 6px;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background 0.15s;
-  }
-  button:hover { background: #2563eb; }
-  button.secondary { background: #475569; }
-  button.secondary:hover { background: #334155; }
-  button.danger { background: #dc2626; }
-  button.danger:hover { background: #b91c1c; }
-  button.success { background: #16a34a; }
-  button.success:hover { background: #15803d; }
-  button.ghost { background: transparent; border: 1px solid #475569; color: #e2e8f0; }
-  button.ghost:hover { background: #334155; }
-  button.small { padding: 4px 10px; font-size: 12px; }
-  
-  /* Inputs */
-  input[type="text"], input[type="number"], textarea, select {
-    background: #0f172a;
-    color: #e2e8f0;
-    border: 1px solid #334155;
-    border-radius: 6px;
-    padding: 8px 10px;
-    font-size: 13px;
-    font-family: inherit;
-    width: 100%;
-  }
-  textarea { font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 12px; min-height: 120px; resize: vertical; }
-  input:focus, textarea:focus, select:focus { outline: none; border-color: #3b82f6; }
-  label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
-  
-  /* Prompts */
-  .prompt-item {
-    background: #0f172a;
-    border: 1px solid #334155;
-    border-radius: 8px;
-    padding: 12px;
-    margin-bottom: 10px;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
-  }
-  .prompt-item .prompt-text {
-    flex: 1;
-    font-size: 13px;
-    white-space: pre-wrap;
-    word-break: break-word;
-    max-height: 80px;
-    overflow: hidden;
-    position: relative;
-  }
-  .prompt-item .prompt-name {
-    font-weight: 600;
-    color: #60a5fa;
-    margin-bottom: 4px;
-  }
-  .prompt-actions { display: flex; gap: 6px; flex-shrink: 0; }
-  
-  /* Decoder */
-  .field-row {
-    background: #0f172a;
-    border: 1px solid #334155;
-    border-radius: 6px;
-    padding: 10px;
-    margin-bottom: 8px;
-    display: grid;
-    grid-template-columns: 180px 1fr 180px;
-    gap: 10px;
-    align-items: center;
-  }
-  .field-key {
-    font-family: "SF Mono", Monaco, Consolas, monospace;
-    font-size: 12px;
-    color: #94a3b8;
-    word-break: break-all;
-  }
-  .field-value input {
-    background: transparent;
-    border: 1px solid transparent;
-    padding: 4px 6px;
-  }
-  .field-value input:hover { border-color: #334155; }
-  .field-value input:focus { border-color: #3b82f6; background: #0f172a; }
-  
-  /* Table */
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th {
-    text-align: left;
-    padding: 8px 10px;
-    background: #0f172a;
-    color: #94a3b8;
-    font-weight: 500;
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    border-bottom: 1px solid #334155;
-    position: sticky;
-    top: 0;
-  }
-  td { padding: 8px 10px; border-bottom: 1px solid #1e293b; }
-  tr:hover td { background: #1e293b; }
-  
-  .totals {
-    margin-top: 12px;
-    padding: 12px;
-    background: #0f172a;
-    border-radius: 8px;
-    display: flex;
-    gap: 24px;
-    flex-wrap: wrap;
-    font-size: 14px;
-  }
-  .totals div strong { color: #60a5fa; }
-  
-  .hint {
-    background: #1e3a5f;
-    border: 1px solid #2563eb;
-    color: #bfdbfe;
-    padding: 10px 14px;
-    border-radius: 8px;
-    margin-bottom: 14px;
-    font-size: 13px;
-  }
-  .error { background: #7f1d1d; border: 1px solid #991b1b; color: #fecaca; padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
-  .success-msg { background: #14532d; border: 1px solid #16a34a; color: #bbf7d0; padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
-  
-  .row-actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
-  .presets-list { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-  .preset-chip {
-    background: #334155;
-    padding: 4px 10px;
-    border-radius: 12px;
-    font-size: 12px;
-    cursor: pointer;
-    display: flex;
-    gap: 6px;
-    align-items: center;
-  }
-  .preset-chip:hover { background: #475569; }
-  .preset-chip .x { color: #94a3b8; font-size: 10px; }
-  
-  .file-drop {
-    border: 2px dashed #334155;
-    border-radius: 8px;
-    padding: 20px;
-    text-align: center;
-    color: #94a3b8;
-    cursor: pointer;
-    margin-bottom: 12px;
-    transition: all 0.15s;
-  }
-  .file-drop:hover, .file-drop.dragover { border-color: #3b82f6; color: #60a5fa; background: #0f172a; }
-  
-  .flex-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .flex-row > * { flex-shrink: 0; }
-  
-  .empty { text-align: center; padding: 40px; color: #64748b; }
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+body { background: #1a3a6a; font-family: 'Segoe UI', Arial, sans-serif; overflow: hidden; height: 100vh; }
+
+.app { display: grid; grid-template-columns: 42% 58%; height: 100vh; }
+
+/* ЛЕВАЯ ПАНЕЛЬ */
+.left-panel { background: #0a2a5a; display: flex; flex-direction: column; border-right: 2px solid #000; }
+
+.window-header {
+  background: linear-gradient(180deg, #4a7ab5, #2a5a8a);
+  color: #fff; padding: 4px 8px; font-size: 12px; font-weight: bold;
+  display: flex; justify-content: space-between; align-items: center;
+  border-bottom: 1px solid #000;
+}
+.window-header .title { display: flex; align-items: center; gap: 6px; }
+.window-header .title::before { content: '⚙'; }
+.window-controls { display: flex; gap: 4px; }
+.window-controls span {
+  background: #ccc; color: #000; width: 20px; height: 18px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10px; cursor: pointer; border: 1px solid #888;
+}
+
+.tree-view {
+  background: #fff; padding: 4px 6px; font-size: 11px;
+  border-bottom: 1px solid #000; max-height: 100px; overflow-y: auto;
+}
+.tree-item { padding: 2px 4px; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+.tree-item:hover { background: #e0e8f0; }
+.tree-item.active { background: #c0d0e0; font-weight: bold; }
+.tree-item.red { color: #cc0000; }
+.tree-item.green { color: #008800; }
+
+.machine-view { flex: 1; background: linear-gradient(180deg, #0a3a6a, #0a2a5a); position: relative; overflow: hidden; }
+#machineCanvas { width: 100%; height: 100%; display: block; }
+
+.machine-info {
+  background: #fff; border-top: 1px solid #000; padding: 3px 6px;
+  font-size: 10px; max-height: 70px; overflow-y: auto;
+}
+.machine-info .row { display: flex; justify-content: space-between; padding: 1px 0; }
+.machine-info .label { color: #333; }
+.machine-info .value { color: #000; font-weight: bold; font-family: 'Consolas', monospace; font-size: 10px; }
+
+/* ПРАВАЯ ПАНЕЛЬ */
+.right-panel { background: #5a5a5a; display: flex; flex-direction: column; padding: 4px; overflow-y: auto; }
+
+.panel-top { display: flex; gap: 4px; margin-bottom: 4px; align-items: flex-start; }
+
+.indicators {
+  display: flex; flex-direction: column; gap: 3px; padding: 4px;
+  background: #4a4a4a; border-radius: 3px; border: 1px solid #333;
+}
+.indicator { display: flex; align-items: center; gap: 5px; font-size: 9px; color: #fff; font-weight: bold; }
+.indicator .led { width: 12px; height: 12px; border-radius: 50%; background: #333; border: 1px solid #222; transition: all 0.3s; }
+.indicator .led.on { background: #00ff00; box-shadow: 0 0 6px #00ff00; }
+.indicator .led.red.on { background: #ff3333; box-shadow: 0 0 6px #ff0000; }
+
+.start-stop { display: flex; flex-direction: column; gap: 3px; }
+.btn-start-stop {
+  width: 50px; height: 40px; border: 2px solid #222; border-radius: 3px;
+  font-weight: bold; font-size: 10px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  box-shadow: 0 2px 0 #222;
+}
+.btn-start-stop:active { transform: translateY(2px); box-shadow: none; }
+.btn-start-stop.start { background: linear-gradient(180deg, #eee, #bbb); color: #000; }
+.btn-start-stop.stop { background: linear-gradient(180deg, #cc0000, #880000); color: #fff; }
+.btn-start-stop .label { font-size: 8px; margin-top: 1px; }
+
+.lock-chuck { display: flex; flex-direction: column; gap: 3px; margin-left: 4px; }
+.lock-chuck .lbl { font-size: 8px; color: #fff; text-align: center; }
+.toggle-switch {
+  width: 40px; height: 24px; background: #333; border: 2px solid #222;
+  border-radius: 2px; position: relative; cursor: pointer;
+}
+.toggle-switch .knob {
+  width: 18px; height: 18px; background: linear-gradient(180deg, #888, #555);
+  border-radius: 50%; position: absolute; top: 1px; left: 2px;
+  transition: left 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+}
+.toggle-switch.on .knob { left: 18px; }
+.toggle-switch .val { position: absolute; bottom: -12px; font-size: 8px; color: #fff; width: 100%; text-align: center; }
+
+.estop-btn {
+  width: 60px; height: 60px; border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #ff3333, #990000);
+  border: 3px solid #660000; color: #fff; font-weight: bold; font-size: 9px;
+  cursor: pointer; box-shadow: 0 4px 0 #330000, 0 0 15px rgba(255,0,0,0.5);
+  margin-left: auto; align-self: center;
+}
+.estop-btn:active { transform: translateY(4px); box-shadow: 0 0 0 #330000; }
+.estop-btn.active { background: radial-gradient(circle at 30% 30%, #660000, #330000); }
+
+/* CRT ЭКРАН */
+.crt-section {
+  background: #1a1a1a; border: 2px solid #000; border-radius: 2px;
+  padding: 3px; margin-bottom: 4px;
+}
+.crt-header {
+  background: linear-gradient(180deg, #ffcc00, #ff9900);
+  color: #000; padding: 1px 6px; font-size: 10px; font-weight: bold;
+  display: flex; justify-content: space-between; border-radius: 1px;
+}
+.crt-screen {
+  background: #000; border: 1px solid #111; padding: 4px;
+  min-height: 140px; font-family: 'Consolas', monospace;
+  color: #33ff33; font-size: 11px; line-height: 1.3;
+}
+.crt-screen .title-bar {
+  background: #0066cc; color: #fff; padding: 1px 4px;
+  margin: -4px -4px 4px -4px; font-size: 10px; font-weight: bold;
+  display: flex; justify-content: space-between;
+}
+.coord-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-bottom: 4px; }
+.coord-box { background: #0a0a0a; border: 1px solid #333; padding: 3px; }
+.coord-box .lbl { color: #ffcc00; font-size: 8px; font-weight: bold; margin-bottom: 1px; }
+.coord-box .row { display: flex; justify-content: space-between; font-size: 10px; color: #33ff33; padding: 1px 0; }
+.coord-box .row .axis { color: #aaffee; }
+.info-row { display: flex; justify-content: space-between; font-size: 9px; color: #33ff33; padding: 1px 0; }
+.info-row .lbl { color: #aaffee; }
+.alarm-bar {
+  background: #ff0000; color: #fff; padding: 2px 6px; font-size: 10px;
+  font-weight: bold; margin-top: 3px; display: none;
+}
+.alarm-bar.active { display: block; animation: blink 0.5s infinite; }
+@keyframes blink { 50% { opacity: 0.6; } }
+
+/* Soft keys */
+.soft-keys { display: flex; gap: 2px; margin-top: 3px; }
+.soft-key {
+  flex: 1; padding: 6px 2px; font-size: 10px; font-weight: bold;
+  text-align: center; cursor: pointer; border: 1px solid #666;
+  border-radius: 2px; box-shadow: 0 2px 0 #666;
+}
+.soft-key:active { transform: translateY(2px); box-shadow: none; }
+.soft-key.active { background: linear-gradient(180deg, #ffcc00, #ff9900); color: #000; }
+.soft-key:not(.active) { background: linear-gradient(180deg, #ddd, #aaa); color: #000; }
+
+/* Строка ввода */
+.input-line {
+  background: #fff; color: #000; padding: 2px 6px;
+  font-family: 'Consolas', monospace; font-size: 13px;
+  display: flex; align-items: center; border: 1px solid #000;
+  min-height: 22px; margin-bottom: 4px;
+}
+.input-line .prompt {
+  background: #0066ff; color: #fff; padding: 1px 5px;
+  margin-right: 4px; font-weight: bold; font-size: 11px;
+}
+.input-line .cursor {
+  background: #000; color: #fff; padding: 1px 3px;
+  animation: blink 1s infinite;
+}
+
+/* Клавиатура */
+.keyboard-section { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px; }
+
+.alpha-keyboard {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px;
+  background: #e8e8e8; padding: 3px; border-radius: 2px; border: 1px solid #999;
+}
+.key {
+  background: linear-gradient(180deg, #fff, #ddd); border: 1px solid #888;
+  border-radius: 2px; padding: 3px 2px; color: #000;
+  font-family: 'Arial', sans-serif; font-size: 12px; font-weight: bold;
+  text-align: center; cursor: pointer; box-shadow: 0 2px 0 #888;
+  min-height: 32px; display: flex; flex-direction: column;
+  justify-content: center; position: relative;
+}
+.key:active { transform: translateY(2px); box-shadow: none; }
+.key .main { font-size: 14px; }
+.key .sub { font-size: 7px; color: #666; position: absolute; bottom: 1px; right: 2px; }
+.key .sub-left { font-size: 7px; color: #666; position: absolute; bottom: 1px; left: 2px; }
+
+.func-keyboard {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px;
+  background: #e8e8e8; padding: 3px; border-radius: 2px; border: 1px solid #999;
+}
+.func-key {
+  background: linear-gradient(180deg, #fff, #ddd); border: 1px solid #888;
+  border-radius: 2px; padding: 3px 2px; color: #000;
+  font-family: 'Arial', sans-serif; font-size: 8px; font-weight: bold;
+  text-align: center; cursor: pointer; box-shadow: 0 2px 0 #888;
+  min-height: 30px; display: flex; flex-direction: column; justify-content: center;
+}
+.func-key:active { transform: translateY(2px); box-shadow: none; }
+.func-key .icon { font-size: 11px; margin-bottom: 1px; }
+
+/* Нижняя часть */
+.panel-bottom { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 4px; margin-top: 4px; }
+
+.override-box { background: #4a4a4a; border: 1px solid #333; border-radius: 3px; padding: 4px; }
+.override-title { color: #fff; font-size: 9px; font-weight: bold; text-align: center; margin-bottom: 3px; }
+.override-knob {
+  width: 60px; height: 60px; margin: 3px auto;
+  background: radial-gradient(circle at 30% 30%, #666, #222);
+  border-radius: 50%; border: 2px solid #111;
+  box-shadow: inset 0 0 8px rgba(0,0,0,0.6); cursor: grab; position: relative;
+}
+.override-marker {
+  position: absolute; top: 3px; left: 50%; width: 3px; height: 15px;
+  background: #fff; transform: translateX(-50%); border-radius: 2px;
+}
+.override-scale { display: flex; justify-content: space-between; font-size: 7px; color: #fff; margin-top: 1px; }
+.override-value { color: #33ff33; font-family: 'Consolas', monospace; font-size: 12px; text-align: center; font-weight: bold; }
+
+.rapid-box { background: #4a4a4a; border: 1px solid #333; border-radius: 3px; padding: 4px; }
+.rapid-title { color: #fff; font-size: 9px; font-weight: bold; text-align: center; margin-bottom: 3px; }
+.rapid-btns { display: flex; flex-direction: column; gap: 2px; }
+.rapid-btn {
+  background: linear-gradient(180deg, #666, #444); border: 1px solid #222;
+  color: #fff; font-size: 9px; padding: 2px; text-align: center;
+  cursor: pointer; border-radius: 2px;
+}
+.rapid-btn.active { background: linear-gradient(180deg, #00aa00, #006600); box-shadow: 0 0 4px #00ff00; }
+
+.axis-box { background: #4a4a4a; border: 1px solid #333; border-radius: 3px; padding: 4px; }
+.axis-title { color: #fff; font-size: 9px; font-weight: bold; text-align: center; margin-bottom: 3px; }
+.axis-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.axis-btn {
+  background: linear-gradient(180deg, #0066cc, #004488); border: 1px solid #002244;
+  color: #fff; font-size: 10px; font-weight: bold; padding: 5px;
+  text-align: center; cursor: pointer; border-radius: 2px; box-shadow: 0 2px 0 #002244;
+}
+.axis-btn:active { transform: translateY(2px); box-shadow: none; }
+.axis-btn.homing { 
+  background: linear-gradient(180deg, #ffcc00, #cc9900); 
+  color: #000;
+  box-shadow: 0 0 8px #ffcc00;
+}
+
+.option-box { background: #4a4a4a; border: 1px solid #333; border-radius: 3px; padding: 4px; }
+.option-title { color: #fff; font-size: 9px; font-weight: bold; text-align: center; margin-bottom: 3px; }
+.option-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.option-btn {
+  background: linear-gradient(180deg, #666, #444); border: 1px solid #222;
+  color: #fff; font-size: 7px; padding: 2px; text-align: center;
+  cursor: pointer; border-radius: 2px;
+}
+.option-btn.active { background: linear-gradient(180deg, #00aa00, #006600); box-shadow: 0 0 4px #00ff00; }
+
+.mode-box { background: #4a4a4a; border: 1px solid #333; border-radius: 3px; padding: 4px; }
+.mode-title { color: #fff; font-size: 9px; font-weight: bold; text-align: center; margin-bottom: 3px; }
+.mode-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.mode-btn {
+  background: linear-gradient(180deg, #666, #444); border: 1px solid #222;
+  color: #fff; font-size: 8px; padding: 3px 2px; text-align: center;
+  cursor: pointer; border-radius: 2px;
+}
+.mode-btn.active { background: linear-gradient(180deg, #00aa00, #006600); box-shadow: 0 0 4px #00ff00; }
+
+.cycle-btns { display: flex; gap: 3px; margin-top: 4px; justify-content: center; }
+.cycle-btn {
+  width: 45px; height: 35px; border: 2px solid #222; border-radius: 2px;
+  font-weight: bold; font-size: 9px; cursor: pointer; box-shadow: 0 2px 0 #222;
+}
+.cycle-btn:active { transform: translateY(2px); box-shadow: none; }
+.cycle-btn.start { background: linear-gradient(180deg, #eee, #bbb); color: #000; }
+.cycle-btn.stop { background: linear-gradient(180deg, #cc0000, #880000); color: #fff; }
+
+/* УЧИТЕЛЬ */
+.tutor-panel {
+  position: fixed; bottom: 10px; left: 10px; right: 10px;
+  background: rgba(255,255,200,0.97); border: 2px solid #ffcc00;
+  border-radius: 6px; padding: 10px; font-size: 13px; color: #333;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5); z-index: 100; display: none;
+}
+.tutor-panel.active { display: block; }
+.tutor-panel .title { color: #cc6600; font-weight: bold; font-size: 14px; margin-bottom: 6px; display: flex; justify-content: space-between; }
+.tutor-panel .task { background: #fff; border-left: 4px solid #ffcc00; padding: 6px 10px; margin: 6px 0; font-size: 13px; }
+.tutor-panel .hint { background: #e8f4ff; border-left: 4px solid #0066cc; padding: 6px 10px; margin: 6px 0; font-size: 12px; }
+.tutor-panel .success { background: #e8ffe8; border-left: 4px solid #00aa00; padding: 6px 10px; margin: 6px 0; font-size: 12px; color: #006600; }
+.tutor-panel button { background: #ffcc00; border: 1px solid #cc9900; padding: 4px 12px; border-radius: 3px; cursor: pointer; font-weight: bold; margin-right: 4px; }
+.tutor-panel button:hover { background: #ffdd44; }
+
+.tutor-toggle {
+  position: fixed; top: 10px; right: 10px; background: #ffcc00;
+  border: 2px solid #cc9900; padding: 6px 12px; border-radius: 4px;
+  cursor: pointer; font-weight: bold; font-size: 12px; z-index: 101;
+}
+.tutor-toggle:hover { background: #ffdd44; }
 </style>
 </head>
 <body>
-<div class="container">
-  <h1>📋 Табель AI</h1>
-  <p class="subtitle">Гибкий декодер JSON любого формата → Excel</p>
 
-  <div class="tabs">
-    <button class="tab active" onclick="switchTab('prompts')">📝 Промпты</button>
-    <button class="tab" onclick="switchTab('decoder')">🔍 Расшифровка</button>
-    <button class="tab" onclick="switchTab('orders')">📊 Заказы <span id="ordersCount"></span></button>
-  </div>
+<button class="tutor-toggle" onclick="toggleTutor()">📚 УЧИТЕЛЬ</button>
 
-  <!-- ============ TAB: PROMPTS ============ -->
-  <div id="tab-prompts" class="tab-content active">
-    <div class="card">
-      <h2 style="margin:0 0 12px; font-size:18px;">Новый шаблон промпта</h2>
-      <div style="display:grid; gap:10px;">
-        <div>
-          <label>Название</label>
-          <input type="text" id="newPromptName" placeholder="Например: Бланки ДЮ (полотно)">
-        </div>
-        <div>
-          <label>Текст промпта</label>
-          <textarea id="newPromptText" placeholder="Вставь сюда текст промпта..."></textarea>
-        </div>
-        <div class="flex-row">
-          <button onclick="addPrompt()">➕ Добавить шаблон</button>
-          <button class="ghost" id="cancelEditBtn" style="display:none;" onclick="cancelEdit()">Отменить редактирование</button>
-        </div>
-      </div>
+<div class="app">
+  <div class="left-panel">
+    <div class="window-header">
+      <div class="title">FANUCLEX6.CNC</div>
+      <div class="window-controls"><span>—</span><span>□</span><span>×</span></div>
     </div>
-
-    <div class="card">
-      <h2 style="margin:0 0 12px; font-size:18px;">Мои шаблоны</h2>
-      <div id="promptsList"></div>
+    <div class="tree-view">
+      <div class="tree-item active" onclick="selectTree('machine')"><span class="icon">🔧</span> Machine View</div>
+      <div class="tree-item red" onclick="selectTree('info')"><span class="icon">ℹ</span> Machine Info</div>
+      <div class="tree-item green" onclick="selectTree('gcode')"><span class="icon">📄</span> G Code</div>
+    </div>
+    <div class="machine-view"><canvas id="machineCanvas"></canvas></div>
+    <div class="machine-info" id="machineInfo">
+      <div class="row"><span class="label">Деталь:</span><span class="value" id="infoPart">Вал Ø80×150</span></div>
+      <div class="row"><span class="label">Материал:</span><span class="value">Сталь 45</span></div>
+      <div class="row"><span class="label">Инструмент:</span><span class="value" id="infoTool">T00</span></div>
+      <div class="row"><span class="label">Vc:</span><span class="value" id="infoVc">0 м/мин</span></div>
+      <div class="row"><span class="label">Подача:</span><span class="value" id="infoFeed">0 мм/об</span></div>
+      <div class="row"><span class="label">Глубина рез.:</span><span class="value" id="infoAp">0 мм</span></div>
     </div>
   </div>
 
-  <!-- ============ TAB: DECODER ============ -->
-  <div id="tab-decoder" class="tab-content">
-    <div class="card">
-      <h2 style="margin:0 0 12px; font-size:18px;">1. Загрузи JSON</h2>
-      <div class="file-drop" id="fileDrop" onclick="document.getElementById('fileInput').click()">
-        📁 Перетащи .json файл сюда или кликни для выбора
-        <input type="file" id="fileInput" accept=".json" style="display:none;" onchange="loadFile(event)">
+  <div class="right-panel">
+    <div class="panel-top">
+      <div class="indicators">
+        <div class="indicator"><div class="led on" id="ledPower"></div>POWER</div>
+        <div class="indicator"><div class="led" id="ledXref"></div>X-REF</div>
+        <div class="indicator"><div class="led" id="ledZref"></div>Z-REF</div>
       </div>
-      <label>Или вставь JSON текстом</label>
-      <textarea id="jsonInput" placeholder='{"order":"ДЮ-124,002","position":"полотно","width":780,"height":1990,"qty":2}'></textarea>
-      <div class="row-actions">
-        <button onclick="parseJson()">🔍 Разобрать JSON</button>
-        <button class="secondary" onclick="document.getElementById('jsonInput').value=''">Очистить</button>
+      <div class="start-stop">
+        <button class="btn-start-stop start" onclick="cycleStart()">START<div class="label">CYCLE</div></button>
+        <button class="btn-start-stop stop" onclick="cycleStop()">STOP<div class="label">CYCLE</div></button>
       </div>
-      <div id="parseStatus"></div>
+      <div class="lock-chuck">
+        <div class="lbl">LOCK</div>
+        <div class="toggle-switch" id="lockSwitch" onclick="toggleLock()"><div class="knob"></div><div class="val" id="lockVal">0</div></div>
+        <div class="lbl" style="margin-top:6px;">CHUCK</div>
+        <div class="toggle-switch" id="chuckSwitch" onclick="toggleChuck()"><div class="knob"></div><div class="val" id="chuckVal">0</div></div>
+      </div>
+      <button class="estop-btn" id="estopBtn" onclick="emergencyStop()">EMERGENCY<br>STOP</button>
     </div>
 
-    <div class="card" id="mappingCard" style="display:none;">
-      <h2 style="margin:0 0 8px; font-size:18px;">2. Назначь роли полям</h2>
-      <p style="color:#94a3b8; font-size:13px; margin:0 0 12px;">Выбери, что означает каждое поле. Поля, которые не нужны для заказа — оставь как «не использовать».</p>
-      
-      <div id="presetsList" class="presets-list"></div>
-      
-      <div id="fieldsList"></div>
-      
-      <div class="row-actions">
-        <button class="success" onclick="createOrder()">✅ Создать заказ</button>
-        <button class="secondary" onclick="savePreset()">💾 Сохранить маппинг как пресет</button>
+    <div class="crt-section">
+      <div class="crt-header">
+        <span>FANUC Series 0i Mate-TD</span>
+        <span id="crtTime">09:22:33</span>
+      </div>
+      <div class="crt-screen">
+        <div class="title-bar">
+          <span>ACTUAL POSITION</span>
+          <span id="crtProg">O0001 N00010</span>
+        </div>
+        <div class="coord-grid">
+          <div class="coord-box">
+            <div class="lbl">(RELATIVE)</div>
+            <div class="row"><span class="axis">U</span><span id="relU">0.000</span></div>
+            <div class="row"><span class="axis">W</span><span id="relW">0.000</span></div>
+          </div>
+          <div class="coord-box">
+            <div class="lbl">(ABSOLUTE)</div>
+            <div class="row"><span class="axis">X</span><span id="absX">0.000</span></div>
+            <div class="row"><span class="axis">Z</span><span id="absZ">0.000</span></div>
+          </div>
+          <div class="coord-box">
+            <div class="lbl">(MACHINE)</div>
+            <div class="row"><span class="axis">X</span><span id="machX">0.000</span></div>
+            <div class="row"><span class="axis">Z</span><span id="machZ">0.000</span></div>
+          </div>
+          <div class="coord-box">
+            <div class="lbl">(DISTANCE)</div>
+            <div class="row"><span class="axis">X</span><span id="distX">0.000</span></div>
+            <div class="row"><span class="axis">Z</span><span id="distZ">0.000</span></div>
+          </div>
+        </div>
+        <div class="info-row"><span class="lbl">RUN TIME</span><span id="runTime">0H 0M</span></div>
+        <div class="info-row"><span class="lbl">ACTF</span><span id="actF">0 MM/MIN</span></div>
+        <div class="info-row"><span class="lbl">PART COUNT</span><span id="partCount">1</span></div>
+        <div class="info-row"><span class="lbl">CYCLE TIME</span><span id="cycleTime">0H 0M 0S</span></div>
+        <div class="info-row" style="margin-top:3px;"><span class="lbl">REF</span><span>=== ====</span><span id="almStatus" style="color:#ff0000;font-weight:bold;">ALM</span><span id="crtClock">09:22:33</span></div>
+        <div class="alarm-bar" id="alarmBar">ALARM: <span id="alarmText">NOT HOMED!</span></div>
+      </div>
+      <div class="soft-keys">
+        <div class="soft-key active" onclick="softKey('ABS', this)">ABS</div>
+        <div class="soft-key" onclick="softKey('REL', this)">REL</div>
+        <div class="soft-key" onclick="softKey('ALL', this)">ALL</div>
+        <div class="soft-key" onclick="softKey('OPRT', this)">(OPRT)</div>
       </div>
     </div>
-  </div>
 
-  <!-- ============ TAB: ORDERS ============ -->
-  <div id="tab-orders" class="tab-content">
-    <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
-        <h2 style="margin:0; font-size:18px;">📊 Заказы</h2>
-        <div class="flex-row">
-          <label style="margin:0;">Тариф ₽/м²:</label>
-          <input type="number" id="globalTariff" value="150" style="width:80px;" onchange="recalcAll()">
-          <button class="success" onclick="downloadExcel()">📥 Скачать Excel</button>
-          <button class="danger" onclick="clearOrders()">🗑 Очистить</button>
+    <div class="input-line">
+      <span class="prompt">A</span>
+      <span id="inputBuffer"></span><span class="cursor">_</span>
+    </div>
+
+    <div class="keyboard-section">
+      <div class="alpha-keyboard">
+        <div class="key" data-key="O"><span class="main">O</span><span class="sub-left">P</span></div>
+        <div class="key" data-key="N"><span class="main">N</span><span class="sub-left">Q</span></div>
+        <div class="key" data-key="G"><span class="main">G</span><span class="sub-left">R</span></div>
+        <div class="key" data-key="7"><span class="main">7</span><span class="sub">A</span></div>
+        <div class="key" data-key="8"><span class="main">8</span><span class="sub">B</span></div>
+        <div class="key" data-key="9"><span class="main">9</span><span class="sub">C</span></div>
+        <div class="key" data-key="X"><span class="main">X</span><span class="sub-left">U</span></div>
+        <div class="key" data-key="Y"><span class="main">Y</span><span class="sub-left">V</span></div>
+        <div class="key" data-key="Z"><span class="main">Z</span><span class="sub-left">W</span></div>
+        <div class="key" data-key="4"><span class="main">4</span><span class="sub">[</span></div>
+        <div class="key" data-key="5"><span class="main">5</span><span class="sub">]</span></div>
+        <div class="key" data-key="6"><span class="main">6</span><span class="sub">SP</span></div>
+        <div class="key" data-key="M"><span class="main">M</span><span class="sub-left">I</span></div>
+        <div class="key" data-key="S"><span class="main">S</span><span class="sub-left">J</span></div>
+        <div class="key" data-key="T"><span class="main">T</span><span class="sub-left">K</span></div>
+        <div class="key" data-key="1"><span class="main">1</span><span class="sub">#</span></div>
+        <div class="key" data-key="2"><span class="main">2</span><span class="sub">#</span></div>
+        <div class="key" data-key="3"><span class="main">3</span><span class="sub">#</span></div>
+        <div class="key" data-key="F"><span class="main">F</span><span class="sub-left">L</span></div>
+        <div class="key" data-key="H"><span class="main">H</span><span class="sub-left">D</span></div>
+        <div class="key" data-key="EOB"><span class="main">EOB</span><span class="sub-left">E</span></div>
+        <div class="key" data-key="-"><span class="main">-</span><span class="sub-left">+</span></div>
+        <div class="key" data-key="0"><span class="main">0</span><span class="sub-left">*</span></div>
+        <div class="key" data-key="."><span class="main">.</span><span class="sub-left">/</span></div>
+      </div>
+      <div class="func-keyboard">
+        <div class="func-key" onclick="funcKey('POS')"><span class="icon">⊞</span>POS</div>
+        <div class="func-key" onclick="funcKey('PROG')"><span class="icon">▸</span>PROG</div>
+        <div class="func-key" onclick="funcKey('OFS/SET')"><span class="icon">⚙</span>OFS/SET</div>
+        <div class="func-key" onclick="funcKey('SHIFT')"><span class="icon">⇧</span>SHIFT</div>
+        <div class="func-key" onclick="funcKey('CAN')"><span class="icon">⌫</span>CAN</div>
+        <div class="func-key" onclick="funcKey('INPUT')"><span class="icon">↵</span>INPUT</div>
+        <div class="func-key" onclick="funcKey('SYSTEM')"><span class="icon">⚙</span>SYSTEM</div>
+        <div class="func-key" onclick="funcKey('MESSAGE')"><span class="icon">?</span>MESSAGE</div>
+        <div class="func-key" onclick="funcKey('CSTM/GR')"><span class="icon">⊞</span>CSTM/GR</div>
+        <div class="func-key" onclick="funcKey('ALTER')"><span class="icon">⇄</span>ALTER</div>
+        <div class="func-key" onclick="funcKey('INSERT')"><span class="icon">⇥</span>INSERT</div>
+        <div class="func-key" onclick="funcKey('DELETE')"><span class="icon">⌦</span>DELETE</div>
+        <div class="func-key" onclick="funcKey('PAGE_UP')"><span class="icon">↑</span>PAGE</div>
+        <div class="func-key" onclick="funcKey('PAGE_DOWN')"><span class="icon">↓</span>PAGE</div>
+        <div class="func-key" onclick="funcKey('HELP')"><span class="icon">?</span>HELP</div>
+      </div>
+    </div>
+
+    <div class="panel-bottom">
+      <div class="override-box">
+        <div class="override-title">FEEDRATE</div>
+        <div class="override-knob" id="feedKnob"><div class="override-marker"></div></div>
+        <div class="override-scale"><span>0</span><span>50</span><span>100</span><span>150</span></div>
+        <div class="override-value"><span id="feedVal">100</span>%</div>
+      </div>
+      <div class="override-box">
+        <div class="override-title">SPINDLE</div>
+        <div class="override-knob" id="spindleKnob"><div class="override-marker"></div></div>
+        <div class="override-scale"><span>50</span><span>100</span><span>120</span></div>
+        <div class="override-value"><span id="spindleVal">100</span>%</div>
+      </div>
+      <div class="rapid-box">
+        <div class="rapid-title">RAPID</div>
+        <div class="rapid-btns">
+          <div class="rapid-btn" data-rapid="100" onclick="setRapid(100)">×1 100%</div>
+          <div class="rapid-btn" data-rapid="10" onclick="setRapid(10)">×10 10%</div>
+          <div class="rapid-btn active" data-rapid="100" onclick="setRapid(100)">×100 100%</div>
+          <div class="rapid-btn" data-rapid="0" onclick="setRapid(0)">F0</div>
         </div>
       </div>
-      <div id="ordersTable"></div>
+      <div class="axis-box">
+        <div class="axis-title">AXIS/POS.</div>
+        <div class="axis-btns">
+          <div class="axis-btn" id="btnXPlus" onclick="jogAxis('X',1)">X+</div>
+          <div class="axis-btn" id="btnXMinus" onclick="jogAxis('X',-1)">X-</div>
+          <div class="axis-btn" id="btnZPlus" onclick="jogAxis('Z',1)">Z+</div>
+          <div class="axis-btn" id="btnZMinus" onclick="jogAxis('Z',-1)">Z-</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-bottom" style="margin-top:3px;">
+      <div class="option-box">
+        <div class="option-title">OPTION</div>
+        <div class="option-btns">
+          <div class="option-btn" id="optSBK" onclick="toggleOpt('SBK')">SBK</div>
+          <div class="option-btn" id="optDRY" onclick="toggleOpt('DRY')">DRY RUN</div>
+          <div class="option-btn" id="optSKIP" onclick="toggleOpt('SKIP')">SKIP</div>
+          <div class="option-btn" id="optMCL" onclick="toggleOpt('MCL')">MC LOCK</div>
+          <div class="option-btn" id="optOPT" onclick="toggleOpt('OPT')">OPT STOP</div>
+          <div class="option-btn" id="optCLNT" onclick="toggleOpt('CLNT')">CLNT</div>
+          <div class="option-btn" id="optLIGHT" onclick="toggleOpt('LIGHT')">LIGHT</div>
+          <div class="option-btn" id="optCHUCK" onclick="toggleOpt('CHUCK')">CHUCKING</div>
+        </div>
+      </div>
+      <div class="mode-box">
+        <div class="mode-title">MODE</div>
+        <div class="mode-btns">
+          <div class="mode-btn" data-mode="JOG" onclick="setMode('JOG')">JOG</div>
+          <div class="mode-btn active" data-mode="AUTO" onclick="setMode('AUTO')">AUTO</div>
+          <div class="mode-btn" data-mode="MDI" onclick="setMode('MDI')">MDI</div>
+          <div class="mode-btn" data-mode="EDIT" onclick="setMode('EDIT')">EDIT</div>
+          <div class="mode-btn" data-mode="HANDLE" onclick="setMode('HANDLE')">HANDLE</div>
+          <div class="mode-btn" data-mode="REF" onclick="setMode('REF')">REF</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cycle-btns">
+      <button class="cycle-btn start" onclick="cycleStart()">CYCLE<br>START</button>
+      <button class="cycle-btn stop" onclick="cycleStop()">CYCLE<br>STOP</button>
     </div>
   </div>
 </div>
 
+<div class="tutor-panel" id="tutorPanel">
+  <div class="title"><span>📚 УЧИТЕЛЬ — Токарный станок FANUC 0i Mate-TD</span><button onclick="closeTutor()">✕</button></div>
+  <div id="tutorContent"></div>
+</div>
+
 <script>
-// ==================== STATE ====================
-const STORAGE = {
-  prompts: 'tabel_prompts',
-  orders: 'tabel_orders',
-  presets: 'tabel_presets'
+const M = {
+  x: 0, z: 0, machX: 0, machZ: 0, relX: 0, relZ: 0, distX: 0, distZ: 0,
+  wp: { D: 80, L: 150, Z0: 0 },
+  profile: [], profileStep: 0.5,
+  tools: {
+    1: { name: 'Наружный резец', type: 'OD', radius: 0.4 },
+    2: { name: 'Наружный резец', type: 'OD', radius: 0.8 },
+    3: { name: 'Резьбовой резец', type: 'THREAD', radius: 0.2 },
+    4: { name: 'Канавочный резец', type: 'GROOVE', radius: 0.4 },
+    5: { name: 'Отрезной резец', type: 'CUTOFF', radius: 0.2 },
+    6: { name: 'Расточной резец', type: 'ID', radius: 0.4 },
+    7: { name: 'Наружный резец', type: 'OD', radius: 0.4 },
+    8: { name: 'Наружный резец', type: 'OD', radius: 0.4 },
+    9: { name: 'Наружный резец', type: 'OD', radius: 0.4 },
+    10: { name: 'Наружный резец', type: 'OD', radius: 0.4 },
+    11: { name: 'Наружный резец', type: 'OD', radius: 0.4 },
+    12: { name: 'Наружный резец', type: 'OD', radius: 0.4 }
+  },
+  currentTool: 0, workOffset: { x: 0, z: 0 },
+  spindle: 0, spindleOn: false, spindleDir: 0, feed: 0, feedMode: 'G99', coolant: false,
+  absMode: true, currentG: 0,
+  feedOverride: 100, spindleOverride: 100, rapidOverride: 100,
+  mode: 'AUTO', homed: { X: false, Z: false },
+  running: false, paused: false, singleBlock: false, estop: false, lock: false, chuck: false,
+  programs: {}, currentProg: null, program: [], pc: 0,
+  inputBuffer: '', path: [], alarms: [], startTime: null,
+  tutorStep: 0,
+  // Для анимации возврата в HOME
+  homing: { X: false, Z: false },
+  refTarget: { X: 300, Z: 400 } // Референтная точка
 };
 
-const FIELD_ROLES = [
-  { value: '', label: '— не использовать —' },
-  { value: 'order_number', label: '📌 Номер заказа' },
-  { value: 'position', label: '🚪 Позиция (изделие)' },
-  { value: 'width', label: '📏 Ширина (мм)' },
-  { value: 'height', label: '📏 Высота (мм)' },
-  { value: 'thickness', label: '📐 Толщина (мм)' },
-  { value: 'length', label: '📏 Длина / погонные (мм)' },
-  { value: 'qty', label: '🔢 Количество' },
-  { value: 'area', label: '📐 Площадь (м²) — готовая' },
-  { value: 'linear', label: '📐 Погонные метры — готовы' },
-  { value: 'earning', label: '💰 Заработок (₽) — готовый' },
-  { value: 'date', label: '📅 Дата' },
-  { value: 'notes', label: '📝 Примечания' },
-];
-
-let prompts = JSON.parse(localStorage.getItem(STORAGE.prompts) || '[]');
-let orders = JSON.parse(localStorage.getItem(STORAGE.orders) || '[]');
-let presets = JSON.parse(localStorage.getItem(STORAGE.presets) || '[]');
-let currentFields = []; // массив {key, value, role}
-let editingPromptIdx = -1;
-
-// ==================== TABS ====================
-function switchTab(name) {
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
-  event.target.classList.add('active');
-  document.getElementById('tab-' + name).classList.add('active');
-  if (name === 'orders') renderOrders();
+function initProfile() {
+  const n = Math.ceil(M.wp.L / M.profileStep) + 1;
+  M.profile = new Float32Array(n);
+  const R = M.wp.D / 2;
+  for (let i = 0; i < n; i++) M.profile[i] = R;
 }
+initProfile();
 
-// ==================== PROMPTS ====================
-function renderPrompts() {
-  const list = document.getElementById('promptsList');
-  if (prompts.length === 0) {
-    list.innerHTML = '<div class="empty">Пока нет шаблонов. Создай первый ↑</div>';
-    return;
-  }
-  list.innerHTML = prompts.map((p, i) => `
-    <div class="prompt-item">
-      <div class="prompt-text">
-        <div class="prompt-name">${escapeHtml(p.name)}</div>
-        <div>${escapeHtml(p.text)}</div>
-      </div>
-      <div class="prompt-actions">
-        <button class="small success" onclick="copyPrompt(${i})">📋 Копировать</button>
-        <button class="small secondary" onclick="editPrompt(${i})">✏️</button>
-        <button class="small danger" onclick="deletePrompt(${i})">✕</button>
-      </div>
-    </div>
-  `).join('');
-}
-
-function addPrompt() {
-  const name = document.getElementById('newPromptName').value.trim();
-  const text = document.getElementById('newPromptText').value.trim();
-  if (!name || !text) { alert('Заполни название и текст'); return; }
-  
-  if (editingPromptIdx >= 0) {
-    prompts[editingPromptIdx] = { name, text };
-    editingPromptIdx = -1;
-    document.getElementById('cancelEditBtn').style.display = 'none';
-  } else {
-    prompts.push({ name, text });
-  }
-  localStorage.setItem(STORAGE.prompts, JSON.stringify(prompts));
-  document.getElementById('newPromptName').value = '';
-  document.getElementById('newPromptText').value = '';
-  renderPrompts();
-}
-
-function editPrompt(i) {
-  document.getElementById('newPromptName').value = prompts[i].name;
-  document.getElementById('newPromptText').value = prompts[i].text;
-  editingPromptIdx = i;
-  document.getElementById('cancelEditBtn').style.display = 'inline-block';
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function cancelEdit() {
-  editingPromptIdx = -1;
-  document.getElementById('newPromptName').value = '';
-  document.getElementById('newPromptText').value = '';
-  document.getElementById('cancelEditBtn').style.display = 'none';
-}
-
-function deletePrompt(i) {
-  if (!confirm('Удалить шаблон?')) return;
-  prompts.splice(i, 1);
-  localStorage.setItem(STORAGE.prompts, JSON.stringify(prompts));
-  renderPrompts();
-}
-
-function copyPrompt(i) {
-  navigator.clipboard.writeText(prompts[i].text).then(() => {
-    const btn = event.target;
-    const orig = btn.textContent;
-    btn.textContent = '✓ Скопировано';
-    setTimeout(() => btn.textContent = orig, 1500);
+function parseLine(line) {
+  line = line.replace(/\(.*?\)/g, '').replace(/;.*$/, '').replace(/%.*$/, '').trim().toUpperCase();
+  if (!line) return null;
+  const tokens = line.match(/([A-Z])(-?\d+\.?\d*)/g) || [];
+  const result = { raw: line, codes: {}, coords: {} };
+  tokens.forEach(t => {
+    const letter = t[0];
+    const value = parseFloat(t.slice(1));
+    if (['G','M','T','N','O','D','H','L','P','Q','R','I','K','U','W','X','Z','F','S'].includes(letter)) {
+      if (!result.codes[letter]) result.codes[letter] = [];
+      result.codes[letter].push(value);
+    } else { result.coords[letter] = value; }
   });
-}
-
-// ==================== DECODER ====================
-function loadFile(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    document.getElementById('jsonInput').value = ev.target.result;
-  };
-  reader.readAsText(file);
-}
-
-// Drag & drop
-const fileDrop = document.getElementById('fileDrop');
-fileDrop.addEventListener('dragover', (e) => { e.preventDefault(); fileDrop.classList.add('dragover'); });
-fileDrop.addEventListener('dragleave', () => fileDrop.classList.remove('dragover'));
-fileDrop.addEventListener('drop', (e) => {
-  e.preventDefault();
-  fileDrop.classList.remove('dragover');
-  const file = e.dataTransfer.files[0];
-  if (file) {
-    const reader = new FileReader();
-    reader.onload = (ev) => document.getElementById('jsonInput').value = ev.target.result;
-    reader.readAsText(file);
-  }
-});
-
-function flattenJson(obj, prefix = '', result = {}) {
-  for (const key in obj) {
-    if (!obj.hasOwnProperty(key)) continue;
-    const val = obj[key];
-    const newKey = prefix ? `${prefix}.${key}` : key;
-    if (val && typeof val === 'object' && !Array.isArray(val)) {
-      flattenJson(val, newKey, result);
-    } else if (Array.isArray(val)) {
-      // Массивы: если массив примитивов — склеиваем, иначе нумеруем
-      if (val.length > 0 && typeof val[0] !== 'object') {
-        result[newKey] = val.join(', ');
-      } else {
-        val.forEach((item, i) => {
-          if (typeof item === 'object') flattenJson(item, `${newKey}[${i}]`, result);
-          else result[`${newKey}[${i}]`] = item;
-        });
-      }
-    } else {
-      result[newKey] = val;
-    }
-  }
   return result;
 }
 
-function guessRole(key) {
-  const k = key.toLowerCase();
-  if (/(order|заказ|номер|№|number)/.test(k)) return 'order_number';
-  if (/(position|позиц|издели|тип|name|назв)/.test(k)) return 'position';
-  if (/(width|ширин|w\b)/.test(k)) return 'width';
-  if (/(height|высот|длин|h\b)/.test(k)) return 'height';
-  if (/(thick|толщ)/.test(k)) return 'thickness';
-  if (/(length|длин|погон)/.test(k)) return 'length';
-  if (/(qty|quant|кол|шт|count)/.test(k)) return 'qty';
-  if (/(area|площ|квадр|м2|sq)/.test(k)) return 'area';
-  if (/(linear|погон)/.test(k)) return 'linear';
-  if (/(earning|зараб|profit|прибы|sum|сумм|итог|cost|стоим)/.test(k)) return 'earning';
-  if (/(date|дат)/.test(k)) return 'date';
-  if (/(note|примеч|comment|коммент|remark)/.test(k)) return 'notes';
-  return '';
-}
-
-function parseJson() {
-  const input = document.getElementById('jsonInput').value.trim();
-  const status = document.getElementById('parseStatus');
-  status.innerHTML = '';
+function executeBlock(block) {
+  if (!block) return;
+  const c = block.codes;
+  const co = block.coords;
   
-  if (!input) { status.innerHTML = '<div class="error">Вставь JSON или загрузи файл</div>'; return; }
-  
-  let data;
-  try { data = JSON.parse(input); }
-  catch (e) { status.innerHTML = `<div class="error">❌ Невалидный JSON: ${e.message}</div>`; return; }
-  
-  // Если массив — берём первый элемент (или можно расширить)
-  if (Array.isArray(data)) {
-    if (data.length === 0) { status.innerHTML = '<div class="error">Пустой массив</div>'; return; }
-    data = data[0];
-    status.innerHTML = `<div class="success-msg">ℹ️ Это массив. Берём первый элемент (${data.length} всего — для обработки остальных повтори процесс).</div>`;
+  if (c.G) {
+    c.G.forEach(g => {
+      if (g === 90) M.absMode = true;
+      if (g === 91) M.absMode = false;
+      if (g === 96) addLog('G96 — постоянная скорость резания');
+      if (g === 97) addLog('G97 — постоянные обороты');
+      if (g === 98) M.feedMode = 'G98';
+      if (g === 99) M.feedMode = 'G99';
+      if ([0,1,2,3].includes(g)) M.currentG = g;
+      if (g === 28) goHome();
+    });
   }
   
-  const flat = flattenJson(data);
-  currentFields = Object.keys(flat).map(key => ({
-    key,
-    value: flat[key] == null ? '' : String(flat[key]),
-    role: guessRole(key)
-  }));
+  if (c.T) {
+    const tCode = c.T[0];
+    const toolNum = Math.floor(tCode / 100) || tCode;
+    if (M.tools[toolNum]) {
+      M.currentTool = toolNum;
+      addLog(`T${toolNum.toString().padStart(2,'0')} — ${M.tools[toolNum].name}`);
+      updateInfo();
+      checkTutorAction('tool', toolNum);
+    } else { setAlarm(`TOOL T${toolNum} NOT FOUND`); }
+  }
   
-  renderFields();
-  document.getElementById('mappingCard').style.display = 'block';
-}
-
-function renderFields() {
-  const list = document.getElementById('fieldsList');
-  list.innerHTML = currentFields.map((f, i) => `
-    <div class="field-row">
-      <div class="field-key" title="${escapeHtml(f.key)}">${escapeHtml(f.key)}</div>
-      <div class="field-value">
-        <input type="text" value="${escapeHtml(f.value)}" onchange="currentFields[${i}].value=this.value">
-      </div>
-      <select onchange="currentFields[${i}].role=this.value">
-        ${FIELD_ROLES.map(r => `<option value="${r.value}" ${f.role === r.value ? 'selected' : ''}>${r.label}</option>`).join('')}
-      </select>
-    </div>
-  `).join('');
+  if (c.M) {
+    c.M.forEach(m => {
+      if (m === 3) { M.spindleOn = true; M.spindleDir = 1; addLog('M03 — шпиндель CW'); }
+      if (m === 4) { M.spindleOn = true; M.spindleDir = -1; addLog('M04 — шпиндель CCW'); }
+      if (m === 5) { M.spindleOn = false; M.spindleDir = 0; addLog('M05 — шпиндель STOP'); }
+      if (m === 8) { M.coolant = true; addLog('M08 — СОЖ ВКЛ'); }
+      if (m === 9) { M.coolant = false; addLog('M09 — СОЖ ВЫКЛ'); }
+      if (m === 10) { M.chuck = true; addLog('M10 — патрон зажат'); }
+      if (m === 11) { M.chuck = false; addLog('M11 — патрон открыт'); }
+      if (m === 0) { M.paused = true; addLog('M00 — стоп'); }
+      if (m === 30 || m === 2) { M.running = false; addLog('✓ Конец программы', 'success'); checkTutorAction('program_end'); }
+    });
+  }
   
-  renderPresets();
+  if (co.S !== undefined) { M.spindle = co.S * (M.spindleOverride / 100); addLog(`S${co.S} — обороты`); }
+  if (co.F !== undefined) { M.feed = co.F * (M.feedOverride / 100); addLog(`F${co.F} — подача`); }
+  
+  let tx = M.x, tz = M.z;
+  if (co.X !== undefined) tx = M.absMode ? co.X : M.x + (co.X || 0);
+  if (co.U !== undefined) tx = M.x + co.U;
+  if (co.Z !== undefined) tz = M.absMode ? co.Z : M.z + (co.Z || 0);
+  if (co.W !== undefined) tz = M.z + co.W;
+  
+  if (co.X !== undefined || co.U !== undefined || co.Z !== undefined || co.W !== undefined) {
+    if (tz < -M.wp.L - 5 || tz > M.wp.L + 5) { setAlarm('Z OUT OF RANGE'); return; }
+    if (tx < 0) { setAlarm('X NEGATIVE'); return; }
+    if (M.spindleOn && M.currentTool > 0 && M.currentG === 1 && !M.lock) {
+      cutMaterial(M.x, M.z, tx, tz, M.tools[M.currentTool].radius);
+    }
+    M.distX = Math.abs(tx - M.x);
+    M.distZ = Math.abs(tz - M.z);
+    M.path.push({ x: tx, z: tz, type: M.currentG === 0 ? 'rapid' : 'feed' });
+    M.x = tx; M.z = tz;
+    M.machX = M.x + M.workOffset.x;
+    M.machZ = M.z + M.workOffset.z;
+  }
+  updateDisplay();
 }
 
-function renderPresets() {
-  const list = document.getElementById('presetsList');
-  if (presets.length === 0) { list.innerHTML = ''; return; }
-  list.innerHTML = '<span style="color:#94a3b8; font-size:12px; margin-right:6px;">Пресеты:</span>' + 
-    presets.map((p, i) => `
-      <div class="preset-chip" onclick="applyPreset(${i})">
-        ${escapeHtml(p.name)}
-        <span class="x" onclick="event.stopPropagation(); deletePreset(${i})">✕</span>
-      </div>
-    `).join('');
+function cutMaterial(x1, z1, x2, z2, toolRadius) {
+  const steps = Math.max(Math.abs(x2-x1), Math.abs(z2-z1)) / M.profileStep * 2;
+  const n = Math.max(1, Math.ceil(steps));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const cx = x1 + (x2-x1) * t;
+    const cz = z1 + (z2-z1) * t;
+    const cutRadius = cx / 2 + toolRadius;
+    const zRange = toolRadius * 2;
+    const i0 = Math.max(0, Math.floor((cz - zRange - M.wp.Z0) / M.profileStep));
+    const i1 = Math.min(M.profile.length - 1, Math.ceil((cz + zRange - M.wp.Z0) / M.profileStep));
+    for (let i = i0; i <= i1; i++) {
+      const pz = M.wp.Z0 + i * M.profileStep;
+      if (Math.abs(pz - cz) <= zRange && cutRadius < M.profile[i]) M.profile[i] = cutRadius;
+    }
+  }
 }
 
-function savePreset() {
-  const name = prompt('Название пресета (например: "Бланки ДЮ — полотно"):');
-  if (!name) return;
-  const mapping = {};
-  currentFields.forEach(f => { if (f.role) mapping[f.key] = f.role; });
-  presets.push({ name, mapping });
-  localStorage.setItem(STORAGE.presets, JSON.stringify(presets));
-  renderPresets();
+// ==================== ВОЗВРАТ В HOME (ИСПРАВЛЕНО) ====================
+function goHome() {
+  M.x = 0; M.z = 0; M.machX = 0; M.machZ = 0;
+  M.homed.X = true; M.homed.Z = true;
+  document.getElementById('ledXref').classList.add('on');
+  document.getElementById('ledZref').classList.add('on');
+  document.getElementById('alarmBar').classList.remove('active');
+  document.getElementById('almStatus').style.color = '#33ff33';
+  document.getElementById('almStatus').textContent = 'OK';
+  addLog('G28 — возврат в HOME', 'success');
+  checkTutorAction('home');
+  updateDisplay();
+  drawMachine();
 }
 
-function applyPreset(i) {
-  const mapping = presets[i].mapping;
-  currentFields.forEach(f => {
-    if (mapping[f.key]) f.role = mapping[f.key];
-  });
-  renderFields();
-}
-
-function deletePreset(i) {
-  if (!confirm('Удалить пресет?')) return;
-  presets.splice(i, 1);
-  localStorage.setItem(STORAGE.presets, JSON.stringify(presets));
-  renderPresets();
-}
-
-function createOrder() {
-  const get = (role) => {
-    const f = currentFields.find(x => x.role === role);
-    return f ? f.value : '';
+function startHoming(axis) {
+  if (M.homed[axis]) {
+    addLog(`Ось ${axis} уже в HOME`, 'warn');
+    return;
+  }
+  if (M.homing[axis]) return; // Уже едет
+  
+  M.homing[axis] = true;
+  addLog(`Возврат оси ${axis} в референтную точку...`);
+  
+  // Подсветка кнопки
+  const btnId = axis === 'X' ? 'btnXPlus' : 'btnZPlus';
+  document.getElementById(btnId).classList.add('homing');
+  
+  // Анимация движения к референтной точке
+  const animate = () => {
+    if (!M.homing[axis]) return;
+    
+    const target = M.refTarget[axis];
+    const speed = 10; // Скорость возврата
+    
+    if (axis === 'X') {
+      if (M.machX < target) {
+        M.machX = Math.min(target, M.machX + speed);
+        M.x = M.machX - M.workOffset.x;
+      } else {
+        M.homed.X = true;
+        M.homing.X = false;
+        document.getElementById('ledXref').classList.add('on');
+        document.getElementById('btnXPlus').classList.remove('homing');
+        addLog('Ось X в HOME ✓', 'success');
+      }
+    }
+    if (axis === 'Z') {
+      if (M.machZ < target) {
+        M.machZ = Math.min(target, M.machZ + speed);
+        M.z = M.machZ - M.workOffset.z;
+      } else {
+        M.homed.Z = true;
+        M.homing.Z = false;
+        document.getElementById('ledZref').classList.add('on');
+        document.getElementById('btnZPlus').classList.remove('homing');
+        addLog('Ось Z в HOME ✓', 'success');
+      }
+    }
+    
+    // Проверка — обе оси в HOME?
+    if (M.homed.X && M.homed.Z) {
+      document.getElementById('alarmBar').classList.remove('active');
+      document.getElementById('almStatus').style.color = '#33ff33';
+      document.getElementById('almStatus').textContent = 'OK';
+      checkTutorAction('home');
+    }
+    
+    updateDisplay();
+    drawMachine();
+    
+    if (M.homing[axis]) {
+      setTimeout(animate, 50);
+    }
   };
   
-  const orderNum = get('order_number');
-  if (!orderNum) { alert('Назначь хотя бы номер заказа'); return; }
-  
-  const width = parseFloat(get('width')) || 0;
-  const height = parseFloat(get('height')) || 0;
-  const thickness = parseFloat(get('thickness')) || 0;
-  const length = parseFloat(get('length')) || 0;
-  const qty = parseInt(get('qty')) || 1;
-  const areaReady = parseFloat(get('area')) || 0;
-  const linearReady = parseFloat(get('linear')) || 0;
-  const earningReady = parseFloat(get('earning')) || 0;
-  
-  // Расчёт площади / погонажа
-  let area = areaReady;
-  let linear = linearReady;
-  let unit = 'м²';
-  
-  if (width && height) {
-    area = (width * height / 1_000_000) * qty;
-    unit = 'м²';
-  } else if (length) {
-    linear = (length / 1000) * qty;
-    unit = 'м.п.';
-  }
-  
-  const tariff = parseFloat(document.getElementById('globalTariff').value) || 150;
-  const earning = earningReady || (area > 0 ? area * tariff : (linear > 0 ? linear * tariff : 0));
-  
-  const date = get('date') || new Date().toISOString().slice(0, 10);
-  
-  orders.push({
-    date,
-    order_number: orderNum,
-    position: get('position'),
-    width,
-    height,
-    thickness,
-    length,
-    qty,
-    area: Math.round(area * 100) / 100,
-    linear: Math.round(linear * 100) / 100,
-    unit,
-    tariff,
-    earning: Math.round(earning * 100) / 100,
-    notes: get('notes'),
-    raw: Object.fromEntries(currentFields.map(f => [f.key, f.value]))
-  });
-  
-  localStorage.setItem(STORAGE.orders, JSON.stringify(orders));
-  
-  // Очистка и переход
-  document.getElementById('jsonInput').value = '';
-  document.getElementById('mappingCard').style.display = 'none';
-  currentFields = [];
-  
-  alert(`✅ Заказ "${orderNum}" создан!\nПереходим во вкладку "Заказы".`);
-  document.querySelectorAll('.tab')[2].click();
+  animate();
 }
 
-// ==================== ORDERS ====================
-function renderOrders() {
-  const table = document.getElementById('ordersTable');
-  document.getElementById('ordersCount').textContent = orders.length ? `(${orders.length})` : '';
-  
-  if (orders.length === 0) {
-    table.innerHTML = '<div class="empty">Пока нет заказов. Перейди во вкладку "Расшифровка" →</div>';
+document.querySelectorAll('.key').forEach(key => {
+  key.addEventListener('click', () => {
+    const k = key.dataset.key;
+    if (k === 'EOB') M.inputBuffer += ';';
+    else if (k.length === 1) M.inputBuffer += k;
+    updateDisplay();
+  });
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key >= '0' && e.key <= '9') { handleKey(e.key); e.preventDefault(); }
+  else if (e.key === '.') { handleKey('.'); e.preventDefault(); }
+  else if (e.key === '-' || e.key === '+') { handleKey('-'); e.preventDefault(); }
+  else if (e.key === 'Enter') { handleKey('EOB'); e.preventDefault(); }
+  else if (e.key === 'Escape') { resetMachine(); e.preventDefault(); }
+  else if (e.key === 'Backspace') { funcKey('CAN'); e.preventDefault(); }
+  else if (/^[a-zA-Z]$/.test(e.key)) { handleKey(e.key.toUpperCase()); e.preventDefault(); }
+});
+
+function handleKey(k) {
+  if (M.estop && k !== 'RESET') return;
+  if (k.length === 1 && /[A-Z0-9]/.test(k)) M.inputBuffer += k;
+  updateDisplay();
+}
+
+function funcKey(key) {
+  if (key === 'CAN') M.inputBuffer = M.inputBuffer.slice(0, -1);
+  else if (key === 'INPUT') executeInput();
+  else if (key === 'INSERT') insertLine();
+  else if (key === 'ALTER') alterLine();
+  else if (key === 'DELETE') deleteLine();
+  else if (key === 'HELP') showHelp();
+  updateDisplay();
+}
+
+function softKey(key, el) {
+  document.querySelectorAll('.soft-key').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function executeInput() {
+  if (!M.inputBuffer.trim()) return;
+  if (M.mode === 'MDI') {
+    if (!M.homed.X || !M.homed.Z) {
+      setAlarm('NOT HOMED!');
+      checkTutorAction('error_home');
+      M.inputBuffer = '';
+      return;
+    }
+    const block = parseLine(M.inputBuffer);
+    if (block) { executeBlock(block); addLog(`MDI: ${M.inputBuffer}`); }
+  }
+  M.inputBuffer = '';
+  updateDisplay();
+}
+
+function insertLine() {
+  if (!M.inputBuffer.trim()) return;
+  const line = M.inputBuffer.replace(/;/g, '').trim();
+  if (line.startsWith('O')) {
+    const match = line.match(/^O(\d+)/);
+    if (match) {
+      M.currentProg = 'O' + match[1];
+      M.programs[M.currentProg] = [];
+      M.program = M.programs[M.currentProg];
+      addLog(`Создана программа ${M.currentProg}`, 'success');
+      checkTutorAction('create_prog');
+    }
+  } else {
+    if (!M.currentProg) { addLog('Сначала O+номер+EOB+INSERT', 'warn'); M.inputBuffer = ''; return; }
+    M.program.push(line);
+    addLog(`+ ${line}`);
+  }
+  M.inputBuffer = '';
+  updateDisplay();
+}
+
+function alterLine() {
+  if (M.program.length === 0 || !M.inputBuffer.trim()) return;
+  const idx = M.pc > 0 ? M.pc - 1 : 0;
+  M.program[idx] = M.inputBuffer.replace(/;/g, '').trim();
+  addLog(`Изменена строка ${idx+1}`);
+  M.inputBuffer = '';
+  updateDisplay();
+}
+
+function deleteLine() {
+  if (M.program.length === 0) return;
+  const idx = M.pc > 0 ? M.pc - 1 : 0;
+  const del = M.program.splice(idx, 1)[0];
+  addLog(`- ${del}`);
+  updateDisplay();
+}
+
+function showHelp() {
+  showTutorMessage('hint', 'Справка по G-кодам токарного станка',
+    '<b>G00</b> — быстрое перемещение<br><b>G01</b> — линейная интерполяция<br>' +
+    '<b>G02/G03</b> — круговая интерполяция CW/CCW<br><b>G28</b> — возврат в HOME<br>' +
+    '<b>G96/G97</b> — пост. скорость / пост. обороты<br><b>G98/G99</b> — мм/мин / мм/об<br>' +
+    '<b>T0101</b> — инструмент 01, корректор 01<br><b>M03/M04/M05</b> — шпиндель CW/CCW/STOP<br>' +
+    '<b>M08/M09</b> — СОЖ вкл/выкл<br><b>M30</b> — конец программы<br>' +
+    '<b>X</b> — диаметр (мм), <b>Z</b> — длина (мм)<br><b>U/W</b> — инкрементальные X/Z');
+}
+
+function cycleStart() {
+  if (M.estop) { addLog('E-STOP!', 'error'); return; }
+  if (!M.homed.X || !M.homed.Z) {
+    setAlarm('NOT HOMED!');
+    checkTutorAction('error_home');
+    return;
+  }
+  if (M.mode !== 'AUTO' && M.mode !== 'MDI') { addLog('Переключите в AUTO', 'warn'); return; }
+  if (M.program.length === 0) { addLog('Нет программы', 'warn'); return; }
+  if (M.running && M.paused) { M.paused = false; addLog('▶ Продолжение'); runLoop(); return; }
+  if (M.running) return;
+  M.running = true; M.paused = false; M.pc = 0; M.startTime = Date.now();
+  addLog('▶ CYCLE START', 'success');
+  checkTutorAction('cycle_start');
+  runLoop();
+}
+
+function runLoop() {
+  if (!M.running || M.paused) return;
+  if (M.pc >= M.program.length) { M.running = false; addLog('✓ Программа выполнена', 'success'); return; }
+  const line = M.program[M.pc];
+  const block = parseLine(line);
+  if (block) executeBlock(block);
+  M.pc++;
+  if (M.singleBlock) { M.paused = true; addLog('SINGLE BLOCK pause'); }
+  updateDisplay();
+  drawMachine();
+  setTimeout(runLoop, 100);
+}
+
+function cycleStop() { M.running = false; M.paused = false; addLog('■ STOP'); updateDisplay(); }
+
+function setMode(mode) {
+  M.mode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  const btn = document.querySelector(`[data-mode="${mode}"]`);
+  if (btn) btn.classList.add('active');
+  addLog(`Режим: ${mode}`);
+  checkTutorAction('mode', mode);
+  updateDisplay();
+}
+
+// ==================== ИСПРАВЛЕННАЯ ФУНКЦИЯ JOG/HOME ====================
+function jogAxis(axis, dir) {
+  // Если режим REF и направление положительное — запускаем возврат в HOME
+  if (M.mode === 'REF' && dir > 0) {
+    startHoming(axis);
     return;
   }
   
-  let totalArea = 0, totalLinear = 0, totalEarning = 0;
-  orders.forEach(o => { totalArea += o.area; totalLinear += o.linear; totalEarning += o.earning; });
+  // Обычный JOG/HANDLE
+  if (!M.homed.X || !M.homed.Z) { 
+    setAlarm('NOT HOMED! Сначала выполните возврат в REF.'); 
+    return; 
+  }
+  if (M.mode !== 'JOG' && M.mode !== 'HANDLE') { 
+    addLog('Переключите в JOG или HANDLE', 'warn'); 
+    return; 
+  }
   
-  let html = '<table><thead><tr>';
-  html += '<th>Дата</th><th>№ Заказа</th><th>Позиция</th><th>Размер</th><th>Кол-во</th><th>Площадь/Пог.</th><th>Тариф</th><th>Заработок</th><th>Примечания</th><th></th>';
-  html += '</tr></thead><tbody>';
-  
-  orders.forEach((o, i) => {
-    const size = o.width && o.height ? `${o.width}×${o.height}${o.thickness ? `×${o.thickness}` : ''}` : (o.length ? `${o.length} мм` : '—');
-    const measure = o.area > 0 ? `${o.area.toFixed(2)} м²` : (o.linear > 0 ? `${o.linear.toFixed(2)} м.п.` : '—');
-    html += `<tr>
-      <td>${o.date}</td>
-      <td><strong>${escapeHtml(o.order_number)}</strong></td>
-      <td>${escapeHtml(o.position || '—')}</td>
-      <td>${size}</td>
-      <td>${o.qty}</td>
-      <td>${measure}</td>
-      <td>${o.tariff} ₽</td>
-      <td><strong>${o.earning.toFixed(2)} ₽</strong></td>
-      <td>${escapeHtml(o.notes || '—')}</td>
-      <td><button class="danger small" onclick="deleteOrder(${i})">✕</button></td>
-    </tr>`;
-  });
-  
-  html += '</tbody></table>';
-  html += `<div class="totals">
-    <div><strong>Заказов:</strong> ${orders.length}</div>
-    <div><strong>Площадь:</strong> ${totalArea.toFixed(2)} м²</div>
-    <div><strong>Погонные:</strong> ${totalLinear.toFixed(2)} м.п.</div>
-    <div><strong>Заработок:</strong> ${totalEarning.toFixed(2)} ₽</div>
-  </div>`;
-  
-  table.innerHTML = html;
+  const step = 1;
+  if (axis === 'X') { 
+    M.x += dir * step; 
+    M.machX = M.x + M.workOffset.x; 
+  }
+  if (axis === 'Z') { 
+    M.z += dir * step; 
+    M.machZ = M.z + M.workOffset.z; 
+  }
+  updateDisplay();
+  drawMachine();
 }
 
-function deleteOrder(i) {
-  if (!confirm('Удалить заказ?')) return;
-  orders.splice(i, 1);
-  localStorage.setItem(STORAGE.orders, JSON.stringify(orders));
-  renderOrders();
+function toggleLock() {
+  M.lock = !M.lock;
+  document.getElementById('lockSwitch').classList.toggle('on', M.lock);
+  document.getElementById('lockVal').textContent = M.lock ? '1' : '0';
+  addLog(`LOCK: ${M.lock ? 'ON' : 'OFF'}`);
 }
 
-function clearOrders() {
-  if (!confirm('Удалить ВСЕ заказы?')) return;
-  orders = [];
-  localStorage.setItem(STORAGE.orders, JSON.stringify(orders));
-  renderOrders();
+function toggleChuck() {
+  M.chuck = !M.chuck;
+  document.getElementById('chuckSwitch').classList.toggle('on', M.chuck);
+  document.getElementById('chuckVal').textContent = M.chuck ? '1' : '0';
+  addLog(`CHUCK: ${M.chuck ? 'CLOSED' : 'OPEN'}`);
+  checkTutorAction('chuck', M.chuck);
 }
 
-function recalcAll() {
-  const tariff = parseFloat(document.getElementById('globalTariff').value) || 150;
-  orders.forEach(o => {
-    if (!o.raw || Object.keys(o.raw).length === 0) return;
-    // Пересчитываем только если заработок не был задан вручную
-    // (чтобы не ломать ручные значения — пропускаем)
-  });
-  localStorage.setItem(STORAGE.orders, JSON.stringify(orders));
-  renderOrders();
+function toggleOpt(opt) {
+  const id = 'opt' + opt;
+  const el = document.getElementById(id);
+  el.classList.toggle('active');
+  const on = el.classList.contains('active');
+  addLog(`${opt}: ${on ? 'ON' : 'OFF'}`);
+  if (opt === 'SBK') M.singleBlock = on;
 }
 
-function downloadExcel() {
-  if (orders.length === 0) { alert('Нет заказов'); return; }
+function setRapid(val) {
+  M.rapidOverride = val;
+  document.querySelectorAll('.rapid-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`[data-rapid="${val}"]`).classList.add('active');
+  addLog(`RAPID: ${val}%`);
+}
+
+function emergencyStop() {
+  M.estop = true; M.running = false; M.spindleOn = false; M.spindleDir = 0;
+  M.homing.X = false; M.homing.Z = false;
+  document.getElementById('estopBtn').classList.add('active');
+  document.getElementById('btnXPlus').classList.remove('homing');
+  document.getElementById('btnZPlus').classList.remove('homing');
+  setAlarm('EMERGENCY STOP');
+  addLog('🚨 EMERGENCY STOP', 'error');
+  updateDisplay();
+}
+
+function resetMachine() {
+  M.inputBuffer = ''; M.running = false; M.paused = false;
+  M.alarms = []; M.estop = false;
+  M.homing.X = false; M.homing.Z = false;
+  document.getElementById('estopBtn').classList.remove('active');
+  document.getElementById('alarmBar').classList.remove('active');
+  document.getElementById('btnXPlus').classList.remove('homing');
+  document.getElementById('btnZPlus').classList.remove('homing');
+  addLog('RESET');
+  updateDisplay();
+}
+
+function setAlarm(msg) {
+  M.alarms.push({ msg, time: new Date().toLocaleTimeString() });
+  document.getElementById('alarmBar').classList.add('active');
+  document.getElementById('alarmText').textContent = msg;
+  document.getElementById('almStatus').style.color = '#ff0000';
+  document.getElementById('almStatus').textContent = 'ALM';
+  M.running = false;
+  addLog(`🚨 ALARM: ${msg}`, 'error');
+  updateDisplay();
+}
+
+function updateDisplay() {
+  document.getElementById('relU').textContent = M.relX.toFixed(3);
+  document.getElementById('relW').textContent = M.relZ.toFixed(3);
+  document.getElementById('absX').textContent = M.x.toFixed(3);
+  document.getElementById('absZ').textContent = M.z.toFixed(3);
+  document.getElementById('machX').textContent = M.machX.toFixed(3);
+  document.getElementById('machZ').textContent = M.machZ.toFixed(3);
+  document.getElementById('distX').textContent = M.distX.toFixed(3);
+  document.getElementById('distZ').textContent = M.distZ.toFixed(3);
+  document.getElementById('actF').textContent = M.feed.toFixed(2) + ' MM/MIN';
+  document.getElementById('crtProg').textContent = `${M.currentProg || 'O0000'} N${M.pc.toString().padStart(5,'0')}`;
+  document.getElementById('inputBuffer').textContent = M.inputBuffer;
+  if (M.startTime) {
+    const elapsed = Math.floor((Date.now() - M.startTime) / 1000);
+    const h = Math.floor(elapsed / 3600);
+    const m = Math.floor((elapsed % 3600) / 60);
+    const s = elapsed % 60;
+    document.getElementById('runTime').textContent = `${h}H ${m}M`;
+    document.getElementById('cycleTime').textContent = `${h}H ${m}M ${s}S`;
+  }
+  document.getElementById('ledPower').classList.add('on');
+  document.getElementById('ledXref').classList.toggle('on', M.homed.X);
+  document.getElementById('ledZref').classList.toggle('on', M.homed.Z);
+  updateInfo();
+}
+
+function updateInfo() {
+  document.getElementById('infoTool').textContent = M.currentTool > 0 ? `T${M.currentTool.toString().padStart(2,'0')} — ${M.tools[M.currentTool].name}` : 'Не выбран';
+  const vc = M.spindle > 0 ? (Math.PI * M.x * M.spindle / 1000).toFixed(1) : '0';
+  document.getElementById('infoVc').textContent = vc + ' м/мин';
+  document.getElementById('infoFeed').textContent = M.feed.toFixed(3) + ' мм/об';
+  const currentR = getProfileZ(M.z);
+  const ap = (M.wp.D/2 - currentR).toFixed(2);
+  document.getElementById('infoAp').textContent = ap + ' мм';
+}
+
+function getProfileZ(z) {
+  const i = Math.round((z - M.wp.Z0) / M.profileStep);
+  if (i < 0 || i >= M.profile.length) return M.wp.D / 2;
+  return M.profile[i];
+}
+
+const canvas = document.getElementById('machineCanvas');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width;
+  canvas.height = rect.height;
+}
+
+function drawMachine() {
+  resizeCanvas();
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = '#0a2a5a';
+  ctx.fillRect(0, 0, W, H);
   
-  const wsData = [['Дата', '№ Заказа', 'Позиция', 'Ширина', 'Высота', 'Толщина', 'Длина', 'Кол-во', 'Площадь м²', 'Погонные м.п.', 'Тариф', 'Заработок', 'Примечания']];
-  orders.forEach(o => {
-    wsData.push([o.date, o.order_number, o.position, o.width, o.height, o.thickness, o.length, o.qty, o.area, o.linear, o.tariff, o.earning, o.notes]);
-  });
+  const scale = Math.min(W / 400, H / 250);
+  const centerX = W * 0.3;
+  const centerY = H * 0.5;
   
-  const totalArea = orders.reduce((s, o) => s + o.area, 0);
-  const totalLinear = orders.reduce((s, o) => s + o.linear, 0);
-  const totalEarning = orders.reduce((s, o) => s + o.earning, 0);
-  wsData.push([]);
-  wsData.push(['', '', '', '', '', '', '', '', totalArea, totalLinear, '', totalEarning, 'ИТОГО']);
+  ctx.strokeStyle = '#1a4a8a';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i < W; i += 20) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke(); }
+  for (let i = 0; i < H; i += 20) { ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke(); }
   
-  const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.aoa_to_sheet(wsData);
-  ws['!cols'] = [
-    {wch:12}, {wch:14}, {wch:14}, {wch:10}, {wch:10}, {wch:10}, {wch:10}, {wch:8}, {wch:12}, {wch:14}, {wch:10}, {wch:12}, {wch:25}
+  ctx.strokeStyle = '#00ff00';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(50, centerY);
+  ctx.lineTo(W - 50, centerY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#00ff00';
+  ctx.font = 'bold 12px Consolas';
+  ctx.fillText('Z', W - 40, centerY - 10);
+  
+  ctx.strokeStyle = '#ff0000';
+  ctx.beginPath();
+  ctx.moveTo(centerX, 50);
+  ctx.lineTo(centerX, H - 50);
+  ctx.stroke();
+  ctx.fillStyle = '#ff0000';
+  ctx.fillText('X', centerX + 10, 60);
+  
+  const chuckW = 60 * scale;
+  const chuckH = 80 * scale;
+  ctx.fillStyle = '#888';
+  ctx.fillRect(centerX - chuckW, centerY - chuckH/2, chuckW, chuckH);
+  ctx.strokeStyle = '#aaa';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(centerX - chuckW, centerY - chuckH/2, chuckW, chuckH);
+  ctx.fillStyle = '#666';
+  for (let i = 0; i < 3; i++) {
+    const y = centerY - chuckH/2 + (i + 0.5) * chuckH/3;
+    ctx.fillRect(centerX - chuckW - 10, y - 5, 10, 10);
+  }
+  ctx.fillStyle = '#fff';
+  ctx.font = '10px Arial';
+  ctx.fillText('ПАТРОН', centerX - chuckW - 10, centerY - chuckH/2 - 10);
+  
+  const L = M.wp.L;
+  const n = M.profile.length;
+  
+  ctx.fillStyle = '#aa8866';
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const z = M.wp.Z0 + i * M.profileStep;
+    const r = M.profile[i];
+    const x = centerX - z * scale;
+    const y = centerY - r * scale;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    const z = M.wp.Z0 + i * M.profileStep;
+    const x = centerX - z * scale;
+    ctx.lineTo(x, centerY);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#cc9966';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  
+  ctx.fillStyle = '#664422';
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const z = M.wp.Z0 + i * M.profileStep;
+    const r = M.profile[i];
+    const x = centerX - z * scale;
+    const y = centerY + r * scale;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    const z = M.wp.Z0 + i * M.profileStep;
+    const x = centerX - z * scale;
+    ctx.lineTo(x, centerY);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  
+  const tailX = centerX - L * scale - 30;
+  ctx.fillStyle = '#555';
+  ctx.fillRect(tailX, centerY - 40 * scale, 30 * scale, 80 * scale);
+  ctx.strokeStyle = '#777';
+  ctx.strokeRect(tailX, centerY - 40 * scale, 30 * scale, 80 * scale);
+  ctx.fillStyle = '#fff';
+  ctx.font = '10px Arial';
+  ctx.fillText('ЗАДНЯЯ БАБКА', tailX - 20, centerY - 45 * scale);
+  
+  if (M.currentTool > 0) {
+    const toolX = centerX - M.z * scale;
+    const toolY = centerY - (M.x / 2) * scale;
+    ctx.fillStyle = '#666';
+    ctx.fillRect(toolX + 10, toolY - 20, 40, 40);
+    ctx.strokeStyle = '#444';
+    ctx.strokeRect(toolX + 10, toolY - 20, 40, 40);
+    ctx.fillStyle = '#ffcc00';
+    ctx.fillRect(toolX - 5, toolY - 8, 15, 16);
+    ctx.strokeStyle = '#aa8800';
+    ctx.strokeRect(toolX - 5, toolY - 8, 15, 16);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px Consolas';
+    ctx.fillText(`T${M.currentTool.toString().padStart(2,'0')}`, toolX + 15, toolY - 25);
+  }
+  
+  if (M.path.length > 1) {
+    ctx.lineWidth = 1.5;
+    let prev = M.path[0];
+    for (let i = 1; i < M.path.length; i++) {
+      const cur = M.path[i];
+      const p1x = centerX - prev.z * scale;
+      const p1y = centerY - (prev.x / 2) * scale;
+      const p2x = centerX - cur.z * scale;
+      const p2y = centerY - (cur.x / 2) * scale;
+      ctx.strokeStyle = cur.type === 'rapid' ? '#ff6666' : '#ffffff';
+      ctx.setLineDash(cur.type === 'rapid' ? [4, 3] : []);
+      ctx.beginPath();
+      ctx.moveTo(p1x, p1y);
+      ctx.lineTo(p2x, p2y);
+      ctx.stroke();
+      prev = cur;
+    }
+    ctx.setLineDash([]);
+  }
+  
+  ctx.strokeStyle = '#ff0000';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 2]);
+  const diamX = centerX - M.z * scale - 50;
+  ctx.beginPath();
+  ctx.moveTo(diamX, centerY - (M.wp.D/2) * scale);
+  ctx.lineTo(diamX, centerY + (M.wp.D/2) * scale);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#ff0000';
+  ctx.font = '11px Consolas';
+  ctx.fillText(`Ø${M.wp.D.toFixed(1)}`, diamX - 40, centerY);
+  
+  ctx.setLineDash([2, 2]);
+  ctx.beginPath();
+  ctx.moveTo(centerX, centerY + (M.wp.D/2) * scale + 20);
+  ctx.lineTo(centerX - L * scale, centerY + (M.wp.D/2) * scale + 20);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillText(`${L.toFixed(1)}`, centerX - L * scale / 2 - 20, centerY + (M.wp.D/2) * scale + 35);
+  
+  ctx.fillStyle = '#aaffee';
+  ctx.font = '11px Consolas';
+  ctx.fillText(`X(Ø):${M.x.toFixed(3)} Z:${M.z.toFixed(3)}`, 10, 20);
+  ctx.fillText(`T${M.currentTool.toString().padStart(2,'0')} ${M.tools[M.currentTool]?.name||'-'}`, 10, 35);
+  ctx.fillText(`${M.homed.X && M.homed.Z ? 'HOME OK' : 'NOT HOMED'}`, 10, 50);
+}
+
+function loadDemo() {
+  M.currentProg = 'O0001';
+  M.programs['O0001'] = [
+    'O0001 (DEMO TURNING)',
+    'G21 G99 G97',
+    'T0101 M03 S800 M08',
+    'G00 X82.0 Z2.0',
+    'G01 Z-140.0 F0.2',
+    'G00 X100.0',
+    'G00 Z2.0',
+    'G00 X50.0',
+    'G01 Z-30.0 F0.15',
+    'G00 X100.0',
+    'G00 Z-50.0',
+    'G01 X40.0 F0.1',
+    'G01 X40.0 Z-55.0',
+    'G01 X80.0',
+    'G00 Z2.0',
+    'T0303 M03 S400',
+    'G00 X52.0 Z-70.0',
+    'G92 X48.0 Z-100.0 F1.5',
+    'G00 X100.0',
+    'G28',
+    'M05 M09 M30'
   ];
-  XLSX.utils.book_append_sheet(wb, ws, 'Табель');
-  
-  const date = new Date().toISOString().slice(0, 10);
-  XLSX.writeFile(wb, `tabel_${date}.xlsx`);
+  M.program = M.programs['O0001'];
+  addLog('Загружена демо-программа O0001', 'success');
+  updateDisplay();
+  drawMachine();
 }
 
-// ==================== UTILS ====================
-function escapeHtml(s) {
-  if (s == null) return '';
-  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TUTOR_TASKS = [
+  { id: 'intro', title: '🎓 Добро пожаловать!', task: 'Это учебный симулятор токарного станка FANUC 0i Mate-TD. Вы научитесь управлять станком как настоящий оператор ЧПУ.', hint: 'Нажмите "Далее" чтобы начать первое задание.' },
+  { id: 'power', title: 'Шаг 1: Включение станка', task: 'Питание уже включено (зелёный индикатор POWER горит). Обратите внимание на красную полосу ALARM: NOT HOMED!', hint: 'Красная полоса означает, что оси не в референтной точке. Нужно выполнить возврат в HOME.' },
+  { id: 'home', title: 'Шаг 2: Возврат в HOME', task: 'Переключите режим в REF и нажмите X+ затем Z+. Оси поедут в референтную точку.', hint: '1) Нажмите REF в разделе MODE<br>2) Нажмите X+ в AXIS/POS (кнопка подсветится жёлтым)<br>3) Дождитесь пока ось доедет и загорится X-REF<br>4) Нажмите Z+ и дождитесь Z-REF<br>5) ALARM исчезнет', check: () => M.homed.X && M.homed.Z },
+  { id: 'mode_edit', title: 'Шаг 3: Режим EDIT', task: 'Переключите станок в режим EDIT для написания программы.', hint: 'Нажмите EDIT в разделе MODE.', check: () => M.mode === 'EDIT' },
+  { id: 'create_prog', title: 'Шаг 4: Создание программы', task: 'Наберите: O 0001 EOB, затем нажмите INSERT.', hint: 'Клавиши: O → 0 → 0 → 0 → 1 → EOB → INSERT', check: () => M.currentProg === 'O0001' },
+  { id: 'add_lines', title: 'Шаг 5: Добавление строк', task: 'Добавьте: G21 G99 G97 EOB INSERT, затем T0101 M03 S800 EOB INSERT.', hint: 'G21 — мм, G99 — мм/об, G97 — обороты, T0101 — инструмент 1, M03 — шпиндель CW, S800 — 800 об/мин', check: () => M.program.length >= 2 },
+  { id: 'load_demo', title: 'Шаг 6: Загрузка демо', task: 'Нажмите кнопку LOAD DEMO для загрузки готовой программы обточки вала.', hint: 'Программа содержит обточку, канавку и резьбу.', action: () => loadDemo() },
+  { id: 'auto_mode', title: 'Шаг 7: Режим AUTO', task: 'Переключите станок в режим AUTO.', hint: 'Нажмите AUTO в разделе MODE.', check: () => M.mode === 'AUTO' },
+  { id: 'cycle_start', title: 'Шаг 8: Запуск', task: 'Нажмите CYCLE START. Программа начнёт выполняться.', hint: 'Наблюдайте за 2D-видом — профиль заготовки меняется в реальном времени.', check: () => M.running },
+  { id: 'observe', title: 'Шаг 9: Наблюдение', task: 'Следите за процессом. Координаты X/Z, обороты S, подача F обновляются на экране.', hint: 'PAUSE — приостановка, CYCLE START — продолжение.' },
+  { id: 'program_end', title: 'Шаг 10: Завершение', task: 'Программа завершена! Поздравляем!', hint: 'Теперь попробуйте изменить параметры, написать свою программу, использовать разные инструменты.' }
+];
+
+let currentTutorTask = 0;
+
+function toggleTutor() {
+  const panel = document.getElementById('tutorPanel');
+  panel.classList.toggle('active');
+  if (panel.classList.contains('active')) showTutorTask(currentTutorTask);
 }
 
-// ==================== INIT ====================
-renderPrompts();
-renderOrders();
+function closeTutor() { document.getElementById('tutorPanel').classList.remove('active'); }
+
+function showTutorTask(idx) {
+  if (idx >= TUTOR_TASKS.length) idx = 0;
+  currentTutorTask = idx;
+  const task = TUTOR_TASKS[idx];
+  const content = document.getElementById('tutorContent');
+  let html = `<div class="task"><b>Задание:</b> ${task.task}</div>`;
+  if (task.hint) html += `<div class="hint"><b>💡 Подсказка:</b> ${task.hint}</div>`;
+  html += '<div style="margin-top:8px;">';
+  if (idx > 0) html += '<button onclick="prevTutor()">← Назад</button>';
+  if (task.action) html += `<button onclick="executeTutorAction(${idx})">Выполнить автоматически</button>`;
+  if (idx < TUTOR_TASKS.length - 1) html += '<button onclick="nextTutor()">Далее →</button>';
+  else html += '<button onclick="restartTutor()">Начать сначала</button>';
+  html += '</div>';
+  content.innerHTML = html;
+  document.getElementById('tutorPanel').classList.add('active');
+}
+
+function showTutorMessage(type, title, content) {
+  const panel = document.getElementById('tutorPanel');
+  const div = document.getElementById('tutorContent');
+  div.innerHTML = `<div class="title"><span>${title}</span><button onclick="closeTutor()">✕</button></div><div class="${type}">${content}</div><button onclick="closeTutor()">Закрыть</button>`;
+  panel.classList.add('active');
+}
+
+function nextTutor() { showTutorTask(currentTutorTask + 1); }
+function prevTutor() { showTutorTask(currentTutorTask - 1); }
+function restartTutor() { showTutorTask(0); }
+
+function executeTutorAction(idx) {
+  const task = TUTOR_TASKS[idx];
+  if (task.action) task.action();
+  nextTutor();
+}
+
+function checkTutorAction(action, value) {
+  const task = TUTOR_TASKS[currentTutorTask];
+  if (!task || !task.check) return;
+  if (task.check()) {
+    const content = document.getElementById('tutorContent');
+    const successDiv = document.createElement('div');
+    successDiv.className = 'success';
+    successDiv.innerHTML = '<b>✓ Отлично!</b> Задание выполнено. Нажмите "Далее".';
+    content.appendChild(successDiv);
+    setTimeout(() => nextTutor(), 2000);
+  }
+}
+
+function selectTree(item) {
+  document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+  event.target.classList.add('active');
+  if (item === 'gcode') {
+    showTutorMessage('hint', 'G Code — управляющая программа',
+      M.program.length > 0 ? M.program.join('<br>') : 'Программа не загружена.');
+  } else if (item === 'info') {
+    showTutorMessage('hint', 'Machine Info',
+      `Заготовка: Ø${M.wp.D}×${M.wp.L} мм<br>Инструмент: T${M.currentTool.toString().padStart(2,'0')}<br>Обороты: ${Math.round(M.spindle)} об/мин<br>Подача: ${M.feed.toFixed(3)} мм/об`);
+  }
+}
+
+setInterval(() => {
+  const time = new Date().toTimeString().split(' ')[0];
+  document.getElementById('crtTime').textContent = time;
+  document.getElementById('crtClock').textContent = time;
+}, 1000);
+
+function addLog(msg, type = 'info') { console.log(`[${type}] ${msg}`); }
+
+updateDisplay();
+drawMachine();
+addLog('FANUC 0i Mate-TD готов');
+setTimeout(() => showTutorTask(0), 1000);
 </script>
 </body>
 </html>
